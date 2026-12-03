@@ -242,3 +242,16 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 3. 查环境：`JAVA_HOME` 是 21？`xiaoyu\libs\` 里依赖齐？（`star_rail_express-4.3.0`、`habitrain_core-2.0.39`（旧版 2.0.26 留作回滚）、`wathe-1.3.2`、`ratatouille-1.4.3-1.21.1`、`sre-lib-1.0.3`、`voicechat-api-2.6.0`）
 4. 动手前说清楚要改哪些文件、为什么；大改等确认。**任务沾到死亡就先答 §4.4 那四个问题**，答不上来就别写代码。
 5. 收尾：`build --no-daemon` + verify 全绿 → 复制 `dist\` → 需要时部署（游戏已退出）→ 清进程 → 如实报告「做过什么 / 验证到哪一层 / 没做什么」。
+
+---
+
+## 10. 版本库（git，2026-12-03 起）
+
+- **仓库根 = `E:\yuanma`**（`.git` 在这里；`xiaoyu\` 是子目录）。初始提交 `bf810cb`，303 个文件 / 7.0 MB。
+- 本地身份：`pifu-dev <pifu-dev@localhost>`（与 `E:\pifu\pifu-mod` 一致，`git config` 是仓库级）。
+- **跟踪**：`xiaoyu\src`（Java + 资源 + 语言文件）、`xiaoyu\docs`、`xiaoyu\tools`、`xiaoyu\README.md`、`xiaoyu\*.gradle`、gradle wrapper、根 `AGENTS.md` / `habitrain-v2-api-facts.md` / `jiuhu-desc.txt` / `.gitignore` / `.gitattributes`、`jiuhu-model\*.py|*.json|*.txt`。
+- **不跟踪**（`.gitignore` 里都有理由注释）：`libs\*.jar`（6 个依赖共 83.7 MB，**本地必须有，仓库里没有**）、`build\`、`.gradle\`、`dist\`（含 `rollback\*.bak`）、`StarRailExpress-master\`（官方源码 318 MB）、`_*` 草稿/解包（`_core39`/`_hbcore`/`_srejar`/`_ext_*`…）、`jiuhu-model\_models`（whisper 缓存 2.3 GB）/`sounds`/`preview`、日志与压缩包。
+- 换行：`.gitattributes` 强制 LF，`core.autocrlf=false`（仓库级本地配置）。**别开 autocrlf**，否则 Windows 上 checkout 会把源码改成 CRLF，制造整文件假 diff。
+- **提交信息**：Conventional Commits + 中文，照 `pifu-mod` 的写法——`feat(scope): 做了什么` / `fix(scope): …` / `docs(scope): …` / `chore(scope): …` / `refactor(scope): …`；一次提交一件事，body 写清「为什么」。
+- 纪律：`git add -A` 前先 `git status` 扫一眼有没有大文件；不提交 jar/素材；提交前 `build --no-daemon` 全绿（§3）；目前**没有远端**，也还没有 `.git\hooks` 自定义钩子。
+- 副作用：`.git` 出现在 `E:\yuanma` 后，DSH 的「项目根」判定（最近含 `.git` 的祖先）**从此落在 `E:\yuanma`**——放在 `E:\yuanma\.dsh\skills\` 的技能会被识别为项目级技能（rank 100）。
