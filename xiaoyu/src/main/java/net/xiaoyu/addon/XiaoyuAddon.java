@@ -169,7 +169,9 @@ public class XiaoyuAddon implements ModInitializer {
                                     return 1;
                                 }))
                         // 酒狐变声：1~5 级（只调音高，音频处理由官方的 SVC 插件完成）
-                        .then(jiuhuVoiceCommand())));
+                        .then(jiuhuVoiceCommand())
+                        // 刷新概率诊断：把内存/磁盘/旁路/本局 ROLE_MAX 一次打出来，省得再靠猜
+                        .then(net.xiaoyu.addon.admin.SpawnDiagCommand.build())));
     }
 
     /**
