@@ -24,7 +24,7 @@
 | **官方 / 上游 / 本体 / dlc** | StarRailExpress **4.3.0**（Fabric 1.21.1，Mojang mappings，含 `starrailexpress`/`noellesroles`/`stupid_express`/`harpymodloader`/`net.exmo`） | `E:\yuanma\StarRailExpress-master\` | ❌ **只读**，`src\**\*.java` 一个字节都不能动 |
 | **core / 核心 / api** | `habitrain_core` **2.0.39**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（2.0.26 为旧基线，仅留作回滚） | `E:\yuanma\habitrain_core-2.0.39.jar`、解包 `_core39\`、旧版 `_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
 | **抽奖 / lottery / 补齐** | `habitrain_lottery` **1.1.58**（皮肤/邮件/资产/角色卡/每日任务，MIT） | `E:\yuanma\habitrain_lottery-1.1.58.jar` | ❌ 只有 jar |
-| **小雨 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，1.0.0，`depends: starrailexpress ~4.3.0 + habitrain_core >=2.0.39 + wathe + cloth-config`） | `E:\yuanma\xiaoyu\` | ✅ 唯一可改的工程 |
+| **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，1.0.0，`depends: starrailexpress ~4.3.0 + habitrain_core >=2.0.39 + wathe + cloth-config`） | `E:\yuanma\xiaoyu\` | ✅ 唯一可改的工程 |
 | **接口文档 / SKILL** | 角色扩展 API v2 官方接入文档 + `SKILL.md` + 12 篇 references | `E:\yuanma\哈比列车角色接口v2接入包-2.0.25\...\using-habitrain-role-extension-api\` | ❌ 只读 |
 | **字节码事实** | 2.0.25 的 v2 API 字节码核对结论 | `E:\yuanma\habitrain-v2-api-facts.md` | 只读 |
 | **本工程现状** | 全量实现说明、踩坑、太渊设计 | `E:\yuanma\xiaoyu\README.md`（1806 行）、`docs\taiyuan-shangqing-design.md` | 只读，可追加 |
