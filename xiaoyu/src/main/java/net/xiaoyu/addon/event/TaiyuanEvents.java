@@ -15,12 +15,12 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.TaiyuanMechanics;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
-import net.xiaoyu.addon.role.TaiyuanRoles;
-import net.xiaoyu.addon.role.YouhunMechanics;
-import net.xiaoyu.addon.role.YouhunRoleData;
-import net.xiaoyu.addon.role.YouhunRoles;
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
+import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
+import net.xiaoyu.addon.role.behavior.YouhunMechanics;
+import net.xiaoyu.addon.role.state.YouhunRoleData;
+import net.xiaoyu.addon.role.catalog.YouhunRoles;
 
 /**
  * 太渊上卿的服务端事件。

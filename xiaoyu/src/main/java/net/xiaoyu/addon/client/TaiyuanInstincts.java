@@ -6,8 +6,8 @@ import io.wifi.starrailexpress.event.client.RoleInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
-import net.xiaoyu.addon.role.TaiyuanRoles;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
+import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
 
 /**
  * 太渊上卿的标记载荷显示：被标记玩家在 instinct 里换成标记色（深绿）。

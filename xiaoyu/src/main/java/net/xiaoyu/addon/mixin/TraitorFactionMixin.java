@@ -3,7 +3,7 @@ package net.xiaoyu.addon.mixin;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
-import net.xiaoyu.addon.role.Traitors;
+import net.xiaoyu.addon.role.behavior.Traitors;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -21,8 +21,9 @@ import java.util.UUID;
  *
  * <p>胜负判定不看角色，而是每 tick 数两个人头（{@code SREMurderGameMode#tickServerGameLoop:697-715}）：
  * {@code canIncreaseSurvivingInnocents(player)} 与 {@code canIncreaseSurvivingKillers(player)}。
- * 把这两处按玩家改写，倒戈者就算在杀手那边：他活着不会让杀手「以为已经杀光好人」，
- * 好人死光后杀手能赢，而他自己阵亡则从杀手那边减人头。
+ * 我们只改写前者（倒戈者不算好人），**后者保持官方**（他同样不算杀手存活）——
+ * 2026-12-03 用户定案：倒戈者的定位是「杀手中立」。
+ * 他活着不会让好人「以为杀手还在」，但他自己也不替杀手顶人头。
  *
  * <p>{@code isKillerTeam(...)} 一并改写，是为了让官方那些「按阵营」的功能
  * （语音频道、陷阱识别、部分技能的目标过滤等）把他当同伙；{@code canSeeKillerTeammate}
@@ -40,12 +41,9 @@ public abstract class TraitorFactionMixin {
         }
     }
 
-    @Inject(method = "canIncreaseSurvivingKillers", at = @At("HEAD"), cancellable = true)
-    private void xiaoyu$traitorCountedAsKiller(ServerPlayer player, CallbackInfoReturnable<Boolean> cir) {
-        if (Traitors.isTraitor(player)) {
-            cir.setReturnValue(true);
-        }
-    }
+    // 2026-12-03 用户定案（方案 B）：倒戈者是「杀手中立」——和杀手同胜负，但**不算杀手存活**。
+    // 所以这里刻意不再改写 canIncreaseSurvivingKillers：真杀手全灭后，倒戈者会跟着平民局一起判负，
+    // 这才叫中立；也与结算栏把他放进中立栏、皇冠只在杀手赢时给，三处口径一致。
 
     @Inject(method = "isKillerTeam(Ljava/util/UUID;)Z", at = @At("HEAD"), cancellable = true)
     private void xiaoyu$traitorIsKillerTeamByUuid(UUID id, CallbackInfoReturnable<Boolean> cir) {

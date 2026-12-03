@@ -3,7 +3,7 @@ package net.xiaoyu.addon.client;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import org.agmas.noellesroles.init.ModItems;
 
 /**

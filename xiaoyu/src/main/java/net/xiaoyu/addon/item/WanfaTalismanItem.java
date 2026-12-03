@@ -18,11 +18,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.GaoxiaodiRoleData;
-import net.xiaoyu.addon.role.InheritedSkills;
+import net.xiaoyu.addon.role.state.GaoxiaodiRoleData;
+import net.xiaoyu.addon.role.behavior.InheritedSkills;
 
 import java.util.List;
 
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
+import net.xiaoyu.addon.role.catalog.GaoxiaodiRoles;
 /**
  * 万法符（空白符）——高小弟的商店道具，机制直接复用官方「模仿者」。
  *

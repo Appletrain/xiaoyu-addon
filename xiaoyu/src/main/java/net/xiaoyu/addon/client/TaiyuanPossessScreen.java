@@ -11,6 +11,7 @@ import net.xiaoyu.addon.network.TaiyuanPossessC2S;
 import java.util.List;
 import java.util.UUID;
 
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 /**
  * 附身中的「选人面板」（按 E 打开）。
  *
@@ -69,7 +70,7 @@ public class TaiyuanPossessScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float delta) {
         this.renderBackground(graphics, mouseX, mouseY, delta);
         super.render(graphics, mouseX, mouseY, delta);
-        graphics.drawCenteredString(this.font, this.title, this.width / 2, 20, net.xiaoyu.addon.role.TaiyuanRoleData.MARK_COLOR);
+        graphics.drawCenteredString(this.font, this.title, this.width / 2, 20, net.xiaoyu.addon.role.state.TaiyuanRoleData.MARK_COLOR);
         Component hint = Component.translatable("screen.xiaoyu.taiyuan.choose_hint");
         graphics.drawCenteredString(this.font, hint, this.width / 2, this.height - 30, 0xFF9A9A9A);
     }

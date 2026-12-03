@@ -15,7 +15,7 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.GameType;
 import net.xiaoyu.addon.network.YaqiTransformC2SPacket;
-import net.xiaoyu.addon.role.YaqiRoleData;
+import net.xiaoyu.addon.role.state.YaqiRoleData;
 import org.jetbrains.annotations.NotNull;
 
 import java.awt.*;

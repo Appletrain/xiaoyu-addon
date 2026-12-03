@@ -5,8 +5,8 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.xiaoyu.addon.XiaoyuEffects;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
-import net.xiaoyu.addon.role.YouhunRoleData;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
+import net.xiaoyu.addon.role.state.YouhunRoleData;
 
 /**
  * 太渊上卿 / 游魂的底部状态卡。

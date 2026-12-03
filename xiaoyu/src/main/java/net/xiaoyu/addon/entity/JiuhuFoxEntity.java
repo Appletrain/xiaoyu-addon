@@ -16,6 +16,7 @@ import software.bernie.geckolib.animation.PlayState;
 import software.bernie.geckolib.animation.RawAnimation;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
 /**
  * 只用于**渲染**的酒狐狐狸实体（winefox 模型）。
  *

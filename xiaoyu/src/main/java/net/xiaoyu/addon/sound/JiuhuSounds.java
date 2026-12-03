@@ -5,7 +5,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.JiuhuLines;
+import net.xiaoyu.addon.role.behavior.JiuhuLines;
 
 import java.util.LinkedHashMap;
 import java.util.Map;

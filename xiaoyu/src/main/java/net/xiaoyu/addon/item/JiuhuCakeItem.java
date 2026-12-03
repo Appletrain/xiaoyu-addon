@@ -7,7 +7,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.xiaoyu.addon.role.JiuhuMechanics;
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 
 /**
  * 酒狐蛋糕（设计 §8，用户定案 F1/F3）。

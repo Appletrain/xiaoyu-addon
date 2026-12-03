@@ -3,8 +3,8 @@ package net.xiaoyu.addon.client;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.client.Minecraft;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
-import net.xiaoyu.addon.role.TaiyuanRoles;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
+import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
 
 /**
  * 太渊上卿的客户端辅助查询。

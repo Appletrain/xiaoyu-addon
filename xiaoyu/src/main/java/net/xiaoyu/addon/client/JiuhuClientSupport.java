@@ -3,8 +3,8 @@ package net.xiaoyu.addon.client;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.client.SREClient;
 import net.minecraft.client.Minecraft;
-import net.xiaoyu.addon.role.JiuhuRoleData;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
 /**
  * 酒狐的客户端辅助查询（{@link JiuhuRoles} 是 common 类，不能引用客户端类型）。

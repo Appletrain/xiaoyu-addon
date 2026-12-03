@@ -11,6 +11,7 @@ import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.entity.AddonEntities;
 import net.xiaoyu.addon.item.AddonItems;
 
+import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
 /**
  * xiaoyu 附属模组客户端入口。
  *
@@ -113,7 +114,7 @@ public class XiaoyuAddonClient implements ClientModInitializer {
         // 客户端启动后也补一次 spawninfo（玩家看到的 config/starrailexpress-spawninfo.json 就在客户端这边）
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED
                 .register(client -> {
-                    net.xiaoyu.addon.role.AddonSpawnInfoConfig.ensureEntry();
+                    net.xiaoyu.addon.role.config.AddonSpawnInfoConfig.ensureEntry();
                     // 创造栏也要能造出带附魔的「加强版长虹弓」：注册表来源延迟到「打开创造栏那一刻」再读，
                     // 因为 CLIENT_STARTED 时还没有世界/连接（纯客户端连别人服务器时只有这条路径可用）。
                     net.xiaoyu.addon.item.AddonItems.setRegistrySupplier(() -> {

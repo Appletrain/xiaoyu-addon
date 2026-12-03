@@ -5,7 +5,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.ChanghongXianRoleData;
+import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 import net.xiaoyu.addon.sound.AddonSounds;
 
 /**

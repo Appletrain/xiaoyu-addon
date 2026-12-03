@@ -16,7 +16,7 @@ import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.Level;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.InheritedSkills;
+import net.xiaoyu.addon.role.behavior.InheritedSkills;
 
 import java.util.List;
 

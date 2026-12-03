@@ -11,10 +11,10 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.network.YaqiAnimalSyncPayload;
-import net.xiaoyu.addon.role.AnimalForm;
-import net.xiaoyu.addon.role.YaqiAnimalState;
-import net.xiaoyu.addon.role.YaqiRoleData;
-import net.xiaoyu.addon.role.YaqiRoles;
+import net.xiaoyu.addon.role.state.AnimalForm;
+import net.xiaoyu.addon.role.state.YaqiAnimalState;
+import net.xiaoyu.addon.role.state.YaqiRoleData;
+import net.xiaoyu.addon.role.catalog.YaqiRoles;
 
 import java.util.Set;
 import java.util.UUID;

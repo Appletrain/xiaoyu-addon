@@ -2,7 +2,7 @@ package net.xiaoyu.addon.mixin;
 
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import net.minecraft.world.entity.player.Player;
-import net.xiaoyu.addon.role.Traitors;
+import net.xiaoyu.addon.role.behavior.Traitors;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

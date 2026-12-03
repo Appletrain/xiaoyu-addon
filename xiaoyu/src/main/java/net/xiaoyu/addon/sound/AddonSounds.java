@@ -6,6 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.xiaoyu.addon.XiaoyuAddon;
 
+import net.xiaoyu.addon.role.action.AddonSkills;
 /**
  * 附属模组的自定义音效事件。
  *

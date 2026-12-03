@@ -10,12 +10,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import net.xiaoyu.addon.role.behavior.Traitors;
 /**
  * 服务端 → 客户端：同步「倒戈者名单」（被万业真血拉到杀手侧的玩家）。
  *
  * <p>为什么必须同步：{@code mixin\TraitorFactionMixin} 改的是 {@code SREGameWorldComponent} 的阵营入口，
  * 而**这个组件客户端也有**（客户端读同一套接口判断「谁是杀手、谁能被本能标记」）。
- * 但客户端拿不到我们的 {@link net.xiaoyu.addon.role.Traitors} 静态表 ——
+ * 但客户端拿不到我们的 {@link net.xiaoyu.addon.role.behavior.Traitors} 静态表 ——
  * 不同步的话，服务端侧胜负/免小脑是对的，客户端仍把倒戈者当好人（本能不标红、结算分栏排错）。
  *
  * <p>发包时机：① 有人被拉起时广播给全场；② 玩家进服时补发一次全量。

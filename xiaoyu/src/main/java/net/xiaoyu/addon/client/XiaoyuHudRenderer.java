@@ -7,7 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.ChanghongXianRoleData;
+import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 
 /**
  * 【日月转轮】的屏幕上方旋转时钟 HUD（纯客户端）。

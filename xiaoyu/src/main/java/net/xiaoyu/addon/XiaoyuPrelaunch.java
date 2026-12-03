@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
+import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
 /**
  * {@code preLaunch} 入口点：在所有模组初始化**之前**把官方的刷新配置原样备份一份。
  *

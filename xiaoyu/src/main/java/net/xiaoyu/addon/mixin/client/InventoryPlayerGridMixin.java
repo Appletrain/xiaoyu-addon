@@ -14,7 +14,7 @@ import net.xiaoyu.addon.client.TaiyuanClientSupport;
 import net.xiaoyu.addon.client.TaiyuanHeadWidget;
 import net.xiaoyu.addon.client.YaqiClientSupport;
 import net.xiaoyu.addon.client.YaqiPlayerHeadWidget;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import org.agmas.noellesroles.client.PlayerPaginationHelper;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -28,6 +28,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
 /**
  * 妖姬「点开背包、在商店下方点击玩家头像」的界面注入。
  *
@@ -292,7 +294,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
      */
     @Unique
     private void xiaoyu$addJiuhuHeads(Minecraft minecraft) {
-        net.xiaoyu.addon.role.JiuhuRoleData data = net.xiaoyu.addon.client.JiuhuClientSupport.localData();
+        net.xiaoyu.addon.role.state.JiuhuRoleData data = net.xiaoyu.addon.client.JiuhuClientSupport.localData();
         if (data == null || minecraft.getConnection() == null) {
             return;
         }
@@ -361,7 +363,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
             if (xiaoyu$jiuhuHeads().isEmpty()) {
                 return;
             }
-            net.xiaoyu.addon.role.JiuhuRoleData jhData =
+            net.xiaoyu.addon.role.state.JiuhuRoleData jhData =
                     net.xiaoyu.addon.client.JiuhuClientSupport.localData();
             Component jhHint = Component.translatable(jhData != null && jhData.hasMaster()
                     ? "hud.xiaoyu.jiuhu.master_bound"

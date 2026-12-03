@@ -146,6 +146,7 @@
   "message.xiaoyu.gao_xiaodi.talisman_text_timeout": "Talisman: input timed out",
   "message.xiaoyu.gao_xiaodi.talisman_toggled": "Toggle skill [%s]: talisman kept, right-click again to end it",
   "message.xiaoyu.gao_xiaodi.talisman_used": "Talisman consumed, ready again in %s s",
+  "message.xiaoyu.huang.blood_already": "He has already defected once — cannot be raised again this round.",
   "message.xiaoyu.huang.blood_announce": "True Blood - %s (%s) has been raised by Huang and now counts as a killer",
   "message.xiaoyu.huang.blood_exhausted": "Wanye True Blood: two already pulled up this round",
   "message.xiaoyu.huang.blood_invalid": "True Blood: right-click the corpse of an innocent-team player (too far, not a corpse, or no uses left)",

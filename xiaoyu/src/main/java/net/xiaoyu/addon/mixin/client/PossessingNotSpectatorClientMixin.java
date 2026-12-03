@@ -9,6 +9,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 /**
  * 附身中的太渊在客户端也不能被当成「旁观者」。
  *

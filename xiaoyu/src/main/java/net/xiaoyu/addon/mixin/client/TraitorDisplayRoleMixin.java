@@ -5,7 +5,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.xiaoyu.addon.client.TraitorDisplayRole;
-import net.xiaoyu.addon.role.Traitors;
+import net.xiaoyu.addon.role.behavior.Traitors;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;

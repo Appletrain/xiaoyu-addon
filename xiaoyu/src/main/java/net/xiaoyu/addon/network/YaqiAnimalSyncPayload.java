@@ -5,7 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.AnimalForm;
+import net.xiaoyu.addon.role.state.AnimalForm;
 
 import java.util.UUID;
 

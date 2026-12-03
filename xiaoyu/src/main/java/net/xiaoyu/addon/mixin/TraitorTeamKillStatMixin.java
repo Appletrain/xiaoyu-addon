@@ -4,7 +4,7 @@ import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.stats.PlayerStats;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import net.xiaoyu.addon.role.Traitors;
+import net.xiaoyu.addon.role.behavior.Traitors;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;

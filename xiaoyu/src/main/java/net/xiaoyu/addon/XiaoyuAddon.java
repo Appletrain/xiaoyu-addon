@@ -8,14 +8,19 @@ import net.xiaoyu.addon.event.YaqiEvents;
 import net.xiaoyu.addon.network.AddonNetworking;
 import net.xiaoyu.addon.entity.AddonEntities;
 import net.xiaoyu.addon.item.AddonItems;
-import net.xiaoyu.addon.role.AddonRoles;
-import net.xiaoyu.addon.role.AddonSpawnInfoConfig;
-import net.xiaoyu.addon.role.AddonSkills;
+import net.xiaoyu.addon.role.catalog.AddonRoles;
+import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
+import net.xiaoyu.addon.role.action.AddonSkills;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.xiaoyu.addon.sound.AddonSounds;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import net.xiaoyu.addon.role.action.JiuhuVoice;
+import net.xiaoyu.addon.role.behavior.Traitors;
+import net.xiaoyu.addon.role.catalog.HabitrainRoleProvider;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
 /**
  * xiaoyu 附属模组主入口（服务端 + 客户端共用）。
  *
@@ -81,7 +86,7 @@ public class XiaoyuAddon implements ModInitializer {
         AddonEvents.register();
 
         // 5.1) 倒戈者名单：中途进服/重连的玩家补发一次（名单只在对局内非空）
-        net.xiaoyu.addon.role.Traitors.registerJoinSync();
+        net.xiaoyu.addon.role.behavior.Traitors.registerJoinSync();
 
         // 5.5) 妖姬专属事件（动物形态免死、黑雾 3 格免死、客户端点头像变形请求）
         YaqiEvents.register();
@@ -179,14 +184,14 @@ public class XiaoyuAddon implements ModInitializer {
                         .then(net.minecraft.commands.Commands
                                 .argument("level",
                                         com.mojang.brigadier.arguments.IntegerArgumentType.integer(
-                                                net.xiaoyu.addon.role.JiuhuVoice.MIN_LEVEL,
-                                                net.xiaoyu.addon.role.JiuhuVoice.MAX_LEVEL))
+                                                net.xiaoyu.addon.role.action.JiuhuVoice.MIN_LEVEL,
+                                                net.xiaoyu.addon.role.action.JiuhuVoice.MAX_LEVEL))
                                 .executes(context -> {
                                     int level = com.mojang.brigadier.arguments.IntegerArgumentType.getInteger(context,
                                             "level");
                                     net.minecraft.server.level.ServerPlayer player = context.getSource()
                                             .getPlayerOrException();
-                                    net.xiaoyu.addon.role.JiuhuRoleData data = net.xiaoyu.addon.role.JiuhuRoles
+                                    net.xiaoyu.addon.role.state.JiuhuRoleData data = net.xiaoyu.addon.role.catalog.JiuhuRoles
                                             .data(player);
                                     if (data != null) {
                                         data.setVoiceLevel(level);
@@ -194,12 +199,12 @@ public class XiaoyuAddon implements ModInitializer {
                                         data.setVoiceUnlocked(true);
                                         data.sync();
                                     }
-                                    net.xiaoyu.addon.role.JiuhuVoice.apply(player, level);
+                                    net.xiaoyu.addon.role.action.JiuhuVoice.apply(player, level);
                                     context.getSource().sendSuccess(
                                             () -> net.minecraft.network.chat.Component.literal(
                                                     "酒狐变声：等级 " + level + "（倍率 "
                                                             + String.format("%.2f",
-                                                                    net.xiaoyu.addon.role.JiuhuVoice
+                                                                    net.xiaoyu.addon.role.action.JiuhuVoice
                                                                             .ratioFor(level))
                                                             + "）已对你生效；听的人要装语音聊天才听得出来"),
                                             false);
@@ -209,13 +214,13 @@ public class XiaoyuAddon implements ModInitializer {
                                 .executes(context -> {
                                     net.minecraft.server.level.ServerPlayer player = context.getSource()
                                             .getPlayerOrException();
-                                    net.xiaoyu.addon.role.JiuhuRoleData data = net.xiaoyu.addon.role.JiuhuRoles
+                                    net.xiaoyu.addon.role.state.JiuhuRoleData data = net.xiaoyu.addon.role.catalog.JiuhuRoles
                                             .data(player);
                                     if (data != null) {
                                         data.setVoiceLevel(0);
                                         data.sync();
                                     }
-                                    net.xiaoyu.addon.role.JiuhuVoice.clear(player);
+                                    net.xiaoyu.addon.role.action.JiuhuVoice.clear(player);
                                     context.getSource().sendSuccess(
                                             () -> net.minecraft.network.chat.Component.literal("已清除你身上的变声效果"),
                                             false);

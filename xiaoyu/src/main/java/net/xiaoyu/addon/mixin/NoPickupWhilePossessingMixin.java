@@ -3,12 +3,13 @@ package net.xiaoyu.addon.mixin;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.xiaoyu.addon.role.TaiyuanMechanics;
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import net.xiaoyu.addon.role.behavior.YouhunMechanics;
 /**
  * 附身中的太渊**不能捡东西**。
  *
@@ -28,7 +29,7 @@ public abstract class NoPickupWhilePossessingMixin {
     private void xiaoyu$noPickupWhilePossessing(Player player, CallbackInfo ci) {
         if (player instanceof ServerPlayer sp
                 && (TaiyuanMechanics.isPossessingBody(sp)
-                        || net.xiaoyu.addon.role.YouhunMechanics.isHoldingBody(sp))) {
+                        || net.xiaoyu.addon.role.behavior.YouhunMechanics.isHoldingBody(sp))) {
             ci.cancel();
         }
     }

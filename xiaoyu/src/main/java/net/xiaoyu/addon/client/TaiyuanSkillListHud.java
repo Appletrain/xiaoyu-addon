@@ -7,8 +7,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.Util;
 import net.xiaoyu.addon.XiaoyuEffects;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 
+import net.xiaoyu.addon.role.action.TaiyuanSkills;
 /**
  * 太渊上卿的【技能列表】HUD：四条能力竖排，从上到下。
  *

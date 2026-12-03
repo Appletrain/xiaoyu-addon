@@ -7,7 +7,7 @@ import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
-import net.xiaoyu.addon.role.AnimalForm;
+import net.xiaoyu.addon.role.state.AnimalForm;
 
 import java.util.HashMap;
 import java.util.Map;

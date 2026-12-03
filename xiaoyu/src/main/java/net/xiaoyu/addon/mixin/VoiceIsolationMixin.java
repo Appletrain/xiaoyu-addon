@@ -6,7 +6,7 @@ import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import net.minecraft.server.level.ServerPlayer;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.TaiyuanMechanics;
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 import org.agmas.noellesroles.voice.NoellesrolesVoiceChatPlugin;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

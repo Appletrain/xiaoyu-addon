@@ -1,7 +1,7 @@
 package net.xiaoyu.addon.client;
 
 import io.wifi.starrailexpress.client.SREClient;
-import net.xiaoyu.addon.role.YaqiRoles;
+import net.xiaoyu.addon.role.catalog.YaqiRoles;
 
 /**
  * 妖姬的客户端辅助查询。

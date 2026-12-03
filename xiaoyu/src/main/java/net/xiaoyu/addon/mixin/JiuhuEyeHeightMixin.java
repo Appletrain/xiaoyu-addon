@@ -3,7 +3,7 @@ package net.xiaoyu.addon.mixin;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.player.Player;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

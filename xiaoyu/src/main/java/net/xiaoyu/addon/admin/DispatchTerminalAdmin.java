@@ -18,7 +18,7 @@ import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.item.AddonItems;
 import net.xiaoyu.addon.network.DispatchApplyC2S;
 import net.xiaoyu.addon.network.DispatchSnapshotS2C;
-import net.xiaoyu.addon.role.AddonSpawnInfoConfig;
+import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
 import org.agmas.harpymodloader.config.HarpyModLoaderConfig;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;

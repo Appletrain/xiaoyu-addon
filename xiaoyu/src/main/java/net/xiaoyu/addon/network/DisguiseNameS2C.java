@@ -10,6 +10,7 @@ import net.xiaoyu.addon.XiaoyuAddon;
 
 import java.util.UUID;
 
+import net.xiaoyu.addon.role.behavior.SkinBorrow;
 /**
  * 服务端 → 客户端：告诉客户端「这名玩家头顶的名字该显示成什么」。
  *

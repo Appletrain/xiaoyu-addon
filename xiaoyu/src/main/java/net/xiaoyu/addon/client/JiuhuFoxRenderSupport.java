@@ -14,8 +14,8 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.xiaoyu.addon.entity.AddonEntities;
 import net.xiaoyu.addon.entity.JiuhuFoxEntity;
-import net.xiaoyu.addon.role.JiuhuRoleData;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
 import java.util.HashMap;
 import java.util.Map;

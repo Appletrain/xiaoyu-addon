@@ -14,6 +14,7 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.UUID;
 
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 /**
  * 酒狐的墓碑（设计文档 D 段 / m00536「墓碑走 A」）。
  *

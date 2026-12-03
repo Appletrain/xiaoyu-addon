@@ -146,6 +146,7 @@
   "message.xiaoyu.gao_xiaodi.talisman_text_timeout": "万法符：输入超时",
   "message.xiaoyu.gao_xiaodi.talisman_toggled": "开关型技能【%s】：这张符不消耗，再右键一次即收招",
   "message.xiaoyu.gao_xiaodi.talisman_used": "万法符已用掉，%s 秒后冷却结束",
+  "message.xiaoyu.huang.blood_already": "他已经倒戈过了，同一局里不能再拉第二次。",
   "message.xiaoyu.huang.blood_announce": "万业真血 —— %s（%s）已被荒拉起，加入杀手一侧",
   "message.xiaoyu.huang.blood_exhausted": "万业真血：本局已经拉起两人，无法再拉",
   "message.xiaoyu.huang.blood_invalid": "万业真血：右键对着平民阵营的尸体使用（太远、不是尸体，或者次数用完了）",

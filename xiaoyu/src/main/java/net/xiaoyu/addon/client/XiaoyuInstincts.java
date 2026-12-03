@@ -7,9 +7,10 @@ import io.wifi.starrailexpress.util.Color;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.AddonRoles;
-import net.xiaoyu.addon.role.ChanghongXianRoleData;
+import net.xiaoyu.addon.role.catalog.AddonRoles;
+import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 
+import net.xiaoyu.addon.role.action.AddonSkills;
 /**
  * 长虹仙的「透视玩家」能力（觉醒技【长虹贯日】生效期间）。
  *

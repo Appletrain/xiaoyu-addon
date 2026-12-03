@@ -12,6 +12,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.NotNull;
 
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 /**
  * 太渊上卿的「背包头像」按钮 —— 点击请求附身该玩家。
  *
@@ -57,7 +58,7 @@ public class TaiyuanHeadWidget extends Button {
 
         var data = TaiyuanClientSupport.localData();
         boolean isCurrent = data != null && info.getProfile().getId().equals(data.getPossessTarget());
-        boolean cooling = data != null && data.getState() == net.xiaoyu.addon.role.TaiyuanRoleData.State.POSSESSING
+        boolean cooling = data != null && data.getState() == net.xiaoyu.addon.role.state.TaiyuanRoleData.State.POSSESSING
                 && !data.isSwitchReady();
 
         if (cooling) {
@@ -73,7 +74,7 @@ public class TaiyuanHeadWidget extends Button {
         if (isCurrent) {
             // 当前附身目标：左下人字形标记，避免和"冷却灰"混淆
             context.fill(this.getX() - FRAME_PAD, this.getY() - FRAME_PAD,
-                    this.getX() - FRAME_PAD + 3, this.getY() + FRAME_SIZE - FRAME_PAD, net.xiaoyu.addon.role.TaiyuanRoleData.MARK_COLOR);
+                    this.getX() - FRAME_PAD + 3, this.getY() + FRAME_SIZE - FRAME_PAD, net.xiaoyu.addon.role.state.TaiyuanRoleData.MARK_COLOR);
         }
 
         // 冷却中：头像正中叠一个剩余秒数（妖姬同款做法），不用再猜"为什么点了没反应"

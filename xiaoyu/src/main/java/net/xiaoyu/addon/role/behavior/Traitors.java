@@ -1,0 +1,140 @@
+package net.xiaoyu.addon.role.behavior;
+
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
+import net.xiaoyu.addon.XiaoyuAddon;
+import net.xiaoyu.addon.network.TraitorListS2C;
+
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * 「倒戈者」名单 —— 被万业真血拉起来的平民玩家。
+ *
+ * <h2>为什么不换职业（2026-11-01 用户定案：方案 B）</h2>
+ * 换职业（原本的 {@code xiaoyu:huang_thrall}）能一次性拿到「与杀手同胜负 + 界面显示杀手中立 +
+ * 免小脑」，代价是**技能表随角色对象一起换掉** —— 官方的技能是挂在 {@code SRERole} 上的，
+ * 于是被拉起来的人立刻失去自己原本的主动技能。用户实测后要求改成「保留原职业，只改阵营判定」。
+ *
+ * <p>所以这里只记一张 UUID 表，阵营判定在几个关键入口按玩家改：
+ * <ul>
+ *   <li>{@code SREGameWorldComponent#canIncreaseSurvivingInnocents} → false（不计入好人存活）</li>
+ *   <li>{@code SREGameWorldComponent#canIncreaseSurvivingKillers} → true（计入杀手存活）</li>
+ *   <li>{@code SREGameWorldComponent#isKillerTeam(UUID|Player)} / {@code isKillerTeamStatic} → true</li>
+ *   <li>{@code SREGameWorldComponent#isInnocent(UUID|Player)} → false（他不再算好人一侧；
+ *       小脑榜 / 阵营统计这类「按玩家判好人」的第三方 mod 靠它，见 README §11.10h）</li>
+ *   <li>{@code SREGameWorldComponent#canSeeKillerTeammate} → true</li>
+ *   <li>{@code SRERole#canXiaonao} → true（他杀好人不是误杀，不挨小脑惩罚）</li>
+ * </ul>
+ * 见 {@code mixin\TraitorFactionMixin.java} / {@code mixin\TraitorXiaoNaoMixin.java}。
+ *
+ * <p>名单必须同步给客户端：{@code SREGameWorldComponent} 客户端也有一份，本能高亮、结算名单分栏
+ * 都从它/角色对象取阵营。同步包见 {@link TraitorListS2C}，客户端入口
+ * {@code client\TraitorRosterClient.java}。
+ */
+public final class Traitors {
+
+    private static final Set<UUID> TRAITORS = new HashSet<>();
+
+    private Traitors() {
+    }
+
+    /** 把一个玩家记成杀手侧。重复调用无副作用（同一局里同一个人被拉第二次不会重复计）。 */
+    public static void mark(Player player) {
+        if (player != null) {
+            TRAITORS.add(player.getUUID());
+        }
+    }
+
+    public static boolean isTraitor(UUID id) {
+        return id != null && TRAITORS.contains(id);
+    }
+
+    public static boolean isTraitor(Player player) {
+        return player != null && TRAITORS.contains(player.getUUID());
+    }
+
+    public static int size() {
+        return TRAITORS.size();
+    }
+
+    /** 当前名单快照（顺序稳定，便于日志与发包）。 */
+    public static List<UUID> snapshot() {
+        return List.copyOf(TRAITORS);
+    }
+
+    /**
+     * 客户端侧覆盖名单（收包用）。
+     *
+     * <p>只做「整表替换」：服务端每次都是权威全量，客户端不需要做增量合并 ——
+     * 增量合并一旦丢包就会永久错记，而全量最多错一个包的时间。
+     */
+    public static void replaceAll(Collection<UUID> ids) {
+        TRAITORS.clear();
+        if (ids != null) {
+            TRAITORS.addAll(ids);
+        }
+    }
+
+    /** 广播全量名单给服务端当前所有玩家（mark 之后调用）。 */
+    public static void sync(MinecraftServer server) {
+        if (server == null) {
+            return;
+        }
+        TraitorListS2C payload = new TraitorListS2C(snapshot());
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            ServerPlayNetworking.send(player, payload);
+        }
+        XiaoyuAddon.LOGGER.info("[荒] 倒戈者名单已同步：{} 人", payload.ids().size());
+    }
+
+    /**
+     * 进服补发：中途进服/重连的玩家也要知道谁是倒戈者。
+     *
+     * <p>在 {@code XiaoyuAddon#onInitialize()} 调一次（common 入口，两端都跑，但只有服务端会真有玩家加入）。
+     */
+    public static void registerJoinSync() {
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            if (TRAITORS.isEmpty()) {
+                return;
+            }
+            ServerPlayNetworking.send(handler.getPlayer(), new TraitorListS2C(snapshot()));
+        });
+    }
+
+    /** 对局结束统一清空（见 {@code AddonRoundCleanup#fullSweep}）；静态表是进程级的，不清会串局。 */
+    public static void clear() {
+        TRAITORS.clear();
+    }
+
+    /**
+     * 清空并广播空名单（**新一局开始时**调用，见 {@code AddonRoundCleanup#tick}）。
+     *
+     * <h2>为什么结束时不广播、非要等下一局开始</h2>
+     * 结束画面 {@code RoundTextRenderer} 要按名单把倒戈者排进杀手那一栏，这一屏在对局结束后
+     * 还要继续显示；结束时就给客户端推空名单，倒戈者会当场「跳回」好人栏。所以两端分工：
+     * <ul>
+     *   <li>服务端：结束那一刻就 {@link #clear()}（后面没人再用它算胜负）；</li>
+     *   <li>客户端：留到下一局开始时清（这时结束画面已经翻篇，留着反而会让下一局的本能/
+     *       隐形判定沿用它）。</li>
+     * </ul>
+     */
+    public static void reset(MinecraftServer server) {
+        clear();
+        sync(server);
+    }
+
+    /** 供调试命令打印用（稳定顺序）。 */
+    public static List<UUID> sorted() {
+        List<UUID> list = new ArrayList<>(TRAITORS);
+        list.sort(UUID::compareTo);
+        return list;
+    }
+}

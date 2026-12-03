@@ -8,7 +8,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
 import net.xiaoyu.addon.network.TaiyuanDetachC2S;
-import net.xiaoyu.addon.role.TaiyuanRoleData;
+import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import org.lwjgl.glfw.GLFW;
 
 /**

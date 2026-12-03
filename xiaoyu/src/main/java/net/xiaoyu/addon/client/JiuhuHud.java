@@ -7,8 +7,8 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.role.JiuhuRoleData;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
 /**
  * 酒狐的好感度 HUD：粉色小爱心 + 「好感度 x/5」。

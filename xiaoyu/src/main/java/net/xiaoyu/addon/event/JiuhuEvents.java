@@ -20,9 +20,10 @@ import net.xiaoyu.addon.block.AddonBlocks;
 import net.xiaoyu.addon.block.JiuhuGomokuBlockEntity;
 import net.xiaoyu.addon.entity.JiuhuTombstoneEntity;
 import net.xiaoyu.addon.network.JiuhuBindC2S;
-import net.xiaoyu.addon.role.JiuhuMechanics;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
+import net.xiaoyu.addon.role.action.JiuhuVoice;
 /**
  * 酒狐的事件接线（只做「判断 + 转交」，规则都在 {@link JiuhuMechanics}）。
  *
@@ -151,7 +152,7 @@ public final class JiuhuEvents {
             }
             JiuhuMechanics.tickBegging(server);
             // 变声：每 5 秒给活着的酒狐补一次氦气效果（官方插件负责真正的变调）
-            net.xiaoyu.addon.role.JiuhuVoice.tick(server);
+            net.xiaoyu.addon.role.action.JiuhuVoice.tick(server);
         });
 
         XiaoyuAddon.LOGGER.info("[xiaoyu] 酒狐事件已注册：喂食 / 墓碑复活 / 禁自吃喝 / 认主");

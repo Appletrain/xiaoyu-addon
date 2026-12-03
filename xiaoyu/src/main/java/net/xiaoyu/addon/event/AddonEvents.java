@@ -21,9 +21,22 @@ import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.item.AddonItems;
-import net.xiaoyu.addon.role.AddonRoles;
-import net.xiaoyu.addon.role.ChanghongXianRoleData;
+import net.xiaoyu.addon.role.catalog.AddonRoles;
+import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 
+import net.xiaoyu.addon.role.action.AddonSkills;
+import net.xiaoyu.addon.role.action.TaiyuanSpawnMusic;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
+import net.xiaoyu.addon.role.behavior.DisguiseNames;
+import net.xiaoyu.addon.role.behavior.FalseRealmManager;
+import net.xiaoyu.addon.role.behavior.GunDropGuard;
+import net.xiaoyu.addon.role.behavior.SkinBorrow;
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
+import net.xiaoyu.addon.role.behavior.TraitorKillReward;
+import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
+import net.xiaoyu.addon.role.behavior.YouhunMechanics;
+import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
+import net.xiaoyu.addon.role.catalog.YouhunRoles;
 /**
  * 长虹仙的毒箭击杀（参考源 Mod 游侠 ELF 的实现，但不用 Mixin）+ 对局结束时的状态清理。
  *
@@ -99,11 +112,11 @@ public final class AddonEvents {
     }
 
     public static void register() {
-        net.xiaoyu.addon.role.TaiyuanSpawnMusic.register();   // 太渊开局音乐（DIO 同款）
-        net.xiaoyu.addon.role.FalseRealmManager.register();   // 高小弟 · 假世真界（快照 + 回溯）
-        net.xiaoyu.addon.role.WanyeBloodMechanic.register();  // 荒 · 万业真血（右键尸体拉起）
-        net.xiaoyu.addon.role.GunDropGuard.register();        // 死亡掉枪兜底（官方只扫主背包，副手会漏）
-        net.xiaoyu.addon.role.TraitorKillReward.register(); // 倒戈者击杀 +25 金币（官方只认角色对象，发不到）
+        net.xiaoyu.addon.role.action.TaiyuanSpawnMusic.register();   // 太渊开局音乐（DIO 同款）
+        net.xiaoyu.addon.role.behavior.FalseRealmManager.register();   // 高小弟 · 假世真界（快照 + 回溯）
+        net.xiaoyu.addon.role.behavior.WanyeBloodMechanic.register();  // 荒 · 万业真血（右键尸体拉起）
+        net.xiaoyu.addon.role.behavior.GunDropGuard.register();        // 死亡掉枪兜底（官方只扫主背包，副手会漏）
+        net.xiaoyu.addon.role.behavior.TraitorKillReward.register(); // 倒戈者击杀 +25 金币（官方只认角色对象，发不到）
         net.xiaoyu.addon.item.WanfaChatCast.register();       // 万法符 · 文本技能（电报员/广播员）的聊天输入通道
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             // 与源 Mod 一致：大厅不处理
@@ -236,21 +249,21 @@ public final class AddonEvents {
                     break;
                 }
             }
-            net.xiaoyu.addon.role.SkinBorrow.restoreIfRoundOver(server, running);
+            net.xiaoyu.addon.role.behavior.SkinBorrow.restoreIfRoundOver(server, running);
             // 夺舍假名：同一时机复原（准星 HUD 里显示的是宿主的名字）
-            net.xiaoyu.addon.role.DisguiseNames.restoreIfRoundOver(server, running);
+            net.xiaoyu.addon.role.behavior.DisguiseNames.restoreIfRoundOver(server, running);
             // 职业漂移兜底：角色 tick 是按"当前职业"分发的，职业一换 TaiyuanRoles.tick
             // 就不再执行 —— 所以每 tick 用全局循环补一刀（只在身上还有我们标记时动手）。
-            net.xiaoyu.addon.role.TaiyuanMechanics.sweepLeakedState(server);
+            net.xiaoyu.addon.role.behavior.TaiyuanMechanics.sweepLeakedState(server);
             // 附身者是真旁观者：角色 tick 会不会分发给旁观者不确定，这里独立兜一次
-            net.xiaoyu.addon.role.TaiyuanMechanics.maintainPossessions(server);
+            net.xiaoyu.addon.role.behavior.TaiyuanMechanics.maintainPossessions(server);
             // 宿主禁言校准：附身中禁言、解除后立刻恢复
-            net.xiaoyu.addon.role.TaiyuanMechanics.reconcileHostChat(server);
+            net.xiaoyu.addon.role.behavior.TaiyuanMechanics.reconcileHostChat(server);
             // 对局结束的统一清扫：太渊/游魂的附身残留（隐身/无敌/无碰撞/相机/缩小的体型）、
             // 妖姬的动物形态、长虹仙的光环、夺舍皮肤、以及本模组挂过的所有效果。
             // 为什么放在统一入口：旧写法只清「当前职业还是他」的人，换职业/刚阵亡/刚好脱离的
             // 全会漏，用户实测「很多效果结束对局还会残留，语音连接就是一个」（2026-10-24）。
-            net.xiaoyu.addon.role.AddonRoundCleanup.tick(server, running);
+            net.xiaoyu.addon.role.behavior.AddonRoundCleanup.tick(server, running);
         });
         // 游魂：**兜底清理**。游魂是独立角色，但以下情况 tick 不会再进来：
         //   · 回合结束 / 回到大厅
@@ -266,9 +279,9 @@ public final class AddonEvents {
                         continue;
                     }
                     boolean stillWraith = running
-                            && net.xiaoyu.addon.role.YouhunRoles.isYouhun(gameWorld, player);
+                            && net.xiaoyu.addon.role.catalog.YouhunRoles.isYouhun(gameWorld, player);
                     if (!stillWraith) {
-                        net.xiaoyu.addon.role.YouhunMechanics.clear(player);
+                        net.xiaoyu.addon.role.behavior.YouhunMechanics.clear(player);
                         XiaoyuAddon.LOGGER.info("[游魂] 兜底清理残留状态: {}",
                                 player.getName().getString());
                     }

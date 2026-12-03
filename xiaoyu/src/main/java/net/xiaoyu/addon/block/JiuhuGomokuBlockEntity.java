@@ -15,10 +15,10 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
-import net.xiaoyu.addon.role.JiuhuLines;
-import net.xiaoyu.addon.role.JiuhuMechanics;
-import net.xiaoyu.addon.role.JiuhuRoleData;
-import net.xiaoyu.addon.role.JiuhuRoles;
+import net.xiaoyu.addon.role.behavior.JiuhuLines;
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
+import net.xiaoyu.addon.role.state.JiuhuRoleData;
+import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
 import java.util.Arrays;
 import java.util.UUID;

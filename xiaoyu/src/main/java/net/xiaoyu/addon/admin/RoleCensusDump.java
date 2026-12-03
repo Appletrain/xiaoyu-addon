@@ -4,7 +4,7 @@ import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import net.minecraft.resources.ResourceLocation;
-import net.xiaoyu.addon.role.InheritedSkills;
+import net.xiaoyu.addon.role.behavior.InheritedSkills;
 import org.agmas.noellesroles.game.roles.killer.imitator.ImitatorSkillRegistry;
 
 import java.io.IOException;
