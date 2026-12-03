@@ -27,6 +27,9 @@ bin/
 *.bak
 dist/rollback/
 
+# ---- 代码审查插件报告（@ooohyg/dsh-code-review 写在仓库根的源码快照与报告） ----
+.dsh-review/
+
 # ---- 下划线开头的一律是草稿 / 解包 / 排障临时物 ----
 # 例：_core39/ _hbcore/ _srejar/ _ext_gengduo/ _new_src/ _deliver/ _crash_* _dumps/
 _*
