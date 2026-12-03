@@ -1,0 +1,287 @@
+# xiaoyu 运行时职业名册（自动生成，勿手改）
+# 列：id\tinnocent\tvigilante\tkillerTeam\tskills\tunlocked\tinheritable
+bouns:baseball_player	1	1	0	0	0	0
+bouns:best_vigilante	1	1	0	0	0	0
+bouns:cat_killer	0	0	1	0	0	0
+bouns:creeper	0	0	1	0	0	0
+bouns:lengxiao	0	0	1	0	0	0
+bouns:telegrapher	1	0	0	0	1	1
+bouns:writer	1	0	0	0	0	0
+cyanwathe:spirit_medium	1	0	0	0	0	0
+cyanwathe:wuxing_diviner	1	1	0	1	0	0
+habi_role_port:angler	1	0	0	0	0	0
+habi_role_port:ant_man	1	0	0	2	0	0
+habi_role_port:blood_servant	0	0	0	0	0	0
+habi_role_port:corrupt_cop	0	0	0	0	0	0
+habi_role_port:dreamer	0	0	0	0	0	0
+habi_role_port:instant_killer	0	0	1	0	0	0
+habi_role_port:shadow_guard	1	0	0	0	0	0
+habi_role_port:silencer	0	0	1	1	0	0
+habi_role_port:taotie	0	0	0	1	0	0
+habi_role_port:vampire	0	0	0	1	0	0
+habi_role_port:werewolf	1	0	0	1	0	0
+habitrain_core:crime_scapegoat	1	0	0	0	0	0
+habitrain_core:flower_girl	1	0	0	1	0	0
+habitrain_core:mike	1	0	0	1	0	0
+habitrain_core:mime_killer	0	0	1	1	0	0
+habitrain_core:sin_envy	0	0	1	0	0	0
+habitrain_core:sin_gluttony	1	0	0	1	0	0
+habitrain_core:sin_greed	0	0	0	0	0	0
+habitrain_core:sin_lust	0	0	0	1	0	0
+habitrain_core:sin_pride	0	0	0	0	0	0
+habitrain_core:sin_sloth	0	0	0	1	0	0
+habitrain_core:sin_wrath	0	0	1	0	0	0
+habitrain_core:swift_wind	0	0	1	2	0	0
+huarolemods:vengeance_agent	0	0	1	0	0	0
+legion:fake_girl	1	1	0	1	0	0
+legion:legion	0	0	1	1	0	0
+meetingrole:canada_goose	1	0	0	0	0	0
+meetingrole:dummy_bird	0	0	0	0	0	0
+meetingrole:missionary	0	0	1	0	0	0
+meetingrole:politician	1	0	0	0	0	0
+noellesroles:accountant	1	0	0	2	1	1
+noellesroles:admirer	0	0	1	0	0	0
+noellesroles:adventurer	1	0	0	0	0	0
+noellesroles:agent	1	0	0	0	0	0
+noellesroles:alchemist	1	0	0	2	1	1
+noellesroles:amon	0	0	0	2	0	0
+noellesroles:athlete	1	0	0	0	1	1
+noellesroles:attendant	1	0	0	1	0	0
+noellesroles:avenger	1	0	0	0	0	0
+noellesroles:awesome_binglus	1	0	0	0	0	0
+noellesroles:bandit	0	0	1	0	0	0
+noellesroles:bartender	1	0	0	0	0	0
+noellesroles:better_vigilante	1	0	0	0	0	0
+noellesroles:blood_feudist	0	0	1	1	0	0
+noellesroles:bomber	0	0	1	1	0	0
+noellesroles:broadcaster	1	0	0	0	1	1
+noellesroles:builder	1	0	0	2	1	1
+noellesroles:cake_maker	1	0	0	0	0	0
+noellesroles:candlebearer	0	0	0	1	0	0
+noellesroles:chef	1	0	0	0	0	0
+noellesroles:cleaner	0	0	1	1	0	0
+noellesroles:clockmaker	1	0	0	1	1	1
+noellesroles:commander	0	0	1	1	0	0
+noellesroles:conductor	1	0	0	0	0	0
+noellesroles:conspirator	0	0	1	0	0	0
+noellesroles:coroner	1	0	0	0	0	0
+noellesroles:cotton_admin	1	0	0	0	0	0
+noellesroles:courier	1	0	0	0	0	0
+noellesroles:cuckoo	0	0	0	1	0	0
+noellesroles:cupid	0	0	1	0	0	0
+noellesroles:delayer	0	0	1	1	0	0
+noellesroles:dio	0	0	1	1	0	0
+noellesroles:diver	1	0	0	0	0	0
+noellesroles:diviner	1	0	0	0	0	0
+noellesroles:doctor	1	0	0	0	1	1
+noellesroles:doomed_sinner	0	0	0	2	0	0
+noellesroles:dream	0	0	1	1	0	0
+noellesroles:duck	0	0	1	1	0	0
+noellesroles:elf	1	1	0	0	0	0
+noellesroles:embalmer	0	0	1	0	0	0
+noellesroles:engineer	1	0	0	0	0	0
+noellesroles:exampler	0	0	1	0	0	0
+noellesroles:executioner	0	0	1	1	0	0
+noellesroles:fighter	1	0	0	0	1	1
+noellesroles:firefighter	1	0	0	0	0	0
+noellesroles:fitter	1	0	0	0	0	0
+noellesroles:fortuneteller	1	0	0	1	0	0
+noellesroles:gambler	0	0	0	0	0	0
+noellesroles:gangsters	0	0	1	0	0	0
+noellesroles:ghost	1	0	0	1	1	1
+noellesroles:ghost_eye	1	1	0	0	0	0
+noellesroles:glitch_robot	1	0	0	0	1	1
+noellesroles:godfather	0	0	0	0	0	0
+noellesroles:goose	1	0	0	0	0	0
+noellesroles:great_detective	1	0	0	0	0	0
+noellesroles:guard	1	1	0	0	0	0
+noellesroles:guest_ghost	1	1	0	0	0	0
+noellesroles:hunter	0	0	1	0	0	0
+noellesroles:ice_cream_li	1	0	0	0	0	0
+noellesroles:imitator	0	0	1	2	0	0
+noellesroles:infected	0	0	1	1	0	0
+noellesroles:jade_general	1	0	0	0	0	0
+noellesroles:janitor	0	0	0	0	0	0
+noellesroles:jester	0	0	1	0	0	0
+noellesroles:jojo	1	1	0	1	0	0
+noellesroles:king	1	1	0	0	0	0
+noellesroles:leather_pig	1	0	0	1	0	0
+noellesroles:leon	1	1	0	0	0	0
+noellesroles:locksmith	1	0	0	0	0	0
+noellesroles:lost_killer	0	0	1	0	0	0
+noellesroles:ma_chen_xu	0	0	1	4	0	0
+noellesroles:mafioso	0	0	0	0	0	0
+noellesroles:magician	1	0	0	0	0	0
+noellesroles:manipulator	0	0	1	0	0	0
+noellesroles:martial_arts_instructor	1	1	0	0	0	0
+noellesroles:meatball	1	0	0	0	0	0
+noellesroles:mercenary	0	0	0	0	0	0
+noellesroles:monitor	1	0	0	0	0	0
+noellesroles:monokuma	0	0	0	0	0	0
+noellesroles:morphling	0	0	1	0	0	0
+noellesroles:mortician	1	0	0	0	0	0
+noellesroles:mortician_bodymaker	0	0	1	2	0	0
+noellesroles:musician_phantom	0	0	1	0	0	0
+noellesroles:nianshou	0	0	0	1	0	0
+noellesroles:ninja	0	0	1	0	0	0
+noellesroles:noisemaker	1	0	0	1	1	1
+noellesroles:nostalgist	0	0	1	0	0	0
+noellesroles:nun	1	0	0	1	0	0
+noellesroles:nutritionist	0	0	0	0	0	0
+noellesroles:oldman	1	0	0	0	0	0
+noellesroles:painter	1	0	0	0	1	1
+noellesroles:parasol	0	0	0	0	0	0
+noellesroles:party_killer	0	0	1	0	0	0
+noellesroles:patroller	1	1	0	0	0	0
+noellesroles:pelican	0	0	0	2	0	0
+noellesroles:phantom	0	0	1	1	0	0
+noellesroles:photographer	1	0	0	0	0	0
+noellesroles:pilot	1	0	0	0	1	1
+noellesroles:poisoner	0	0	1	0	0	0
+noellesroles:prankster	0	0	1	0	0	0
+noellesroles:psychologist	1	0	0	0	0	0
+noellesroles:puppeteer	0	0	1	0	0	0
+noellesroles:raven	0	0	0	0	0	0
+noellesroles:reasoner	0	0	0	0	0	0
+noellesroles:recaller	1	0	0	0	1	1
+noellesroles:recorder	0	0	0	0	0	0
+noellesroles:repair_archivist	0	0	0	0	0	0
+noellesroles:repair_brute	0	0	1	0	0	0
+noellesroles:repair_collector	0	0	0	0	0	0
+noellesroles:repair_hunter	0	0	1	0	0	0
+noellesroles:repair_mechanic	1	0	0	0	0	0
+noellesroles:repair_medic	1	0	0	0	0	0
+noellesroles:repair_neutral	0	0	0	0	0	0
+noellesroles:repair_runner	1	0	0	0	0	0
+noellesroles:repair_saboteur	0	0	0	0	0	0
+noellesroles:repair_survivor	1	0	0	0	0	0
+noellesroles:repair_tracker	0	0	1	0	0	0
+noellesroles:repair_warden	0	0	1	0	0	0
+noellesroles:rescuer	1	0	0	0	0	0
+noellesroles:return_traveler	1	0	0	2	0	0
+noellesroles:salted_fish	1	0	0	1	0	0
+noellesroles:sea_king	1	1	0	1	0	0
+noellesroles:shadow_falcon	0	0	1	0	0	0
+noellesroles:sheriff	1	1	0	0	0	0
+noellesroles:silent_hunter	1	1	0	1	0	0
+noellesroles:singer	1	0	0	0	1	1
+noellesroles:skincrawler	0	0	1	0	0	0
+noellesroles:spellbreaker	0	0	1	1	0	0
+noellesroles:stalker	0	0	1	0	0	0
+noellesroles:star	1	0	0	0	1	1
+noellesroles:swapper	0	0	1	0	0	0
+noellesroles:swast	1	1	0	0	0	0
+noellesroles:tamer	1	0	0	0	0	0
+noellesroles:the_fool	1	1	0	0	0	0
+noellesroles:the_insane_damned_paranoid_killer	0	0	1	0	0	0
+noellesroles:thief	0	0	0	2	0	0
+noellesroles:traitor	0	0	1	0	0	0
+noellesroles:trapper	0	0	1	2	0	0
+noellesroles:undead_lord	0	0	1	0	0	0
+noellesroles:veteran	1	0	0	0	1	1
+noellesroles:voice_changer	0	0	1	3	0	0
+noellesroles:voodoo	1	0	0	0	0	0
+noellesroles:vulture	0	0	1	0	0	0
+noellesroles:warlock	0	0	1	2	0	0
+noellesroles:watcher	0	0	1	1	0	0
+noellesroles:water_ghost	0	0	1	0	0	0
+noellesroles:wayfarer	0	0	0	0	0	0
+noellesroles:wind_yaose	0	0	1	1	0	0
+noellesroles:wizard	0	0	1	0	0	0
+noellesroles:wraith_assassin	0	0	1	3	0	0
+noellesroles:youlu	0	0	1	1	0	0
+pathsrole:bounty_hunter	0	0	1	0	0	0
+pathsrole:josuke	1	1	0	0	0	0
+pathsrole:kira	0	0	1	0	0	0
+pathsrole:pig	0	0	0	2	0	0
+pathsrole:reimu	0	0	0	3	0	0
+pathsrole:shion	0	0	0	1	0	0
+pathsrole:shipper	0	0	0	1	0	0
+qihai:anderson_employee	0	0	0	2	0	0
+qihai:anderson_lurking_disguise_robot	0	0	0	1	0	0
+qihai:ar_falcon_assault	0	0	0	1	0	0
+qihai:ar_falcon_blitz	0	0	0	1	0	0
+qihai:ar_falcon_deadshot	0	0	0	1	0	0
+qihai:ar_falcon_recon	0	0	0	1	0	0
+qihai:ar_falcon_thunder	0	0	0	1	0	0
+qihai:goc_agent	1	0	0	0	0	0
+starrailexpress:civilian	1	0	0	0	0	0
+starrailexpress:discovery_civilian	0	0	0	0	0	0
+starrailexpress:killer	0	0	1	0	0	0
+starrailexpress:loose_end	0	0	0	0	0	0
+starrailexpress:vigilante	1	1	0	0	0	0
+stupid_express:amnesiac	0	0	0	0	0	0
+stupid_express:arsonist	0	0	0	0	0	0
+stupid_express:avaricious	0	0	1	0	0	0
+stupid_express:initiate	0	0	0	0	0	0
+stupid_express:necromancer	0	0	1	0	0	0
+th_lost_forest:houraisan_kaguya	0	0	1	0	0	0
+th_lost_forest:huziwara_no_mokou	1	0	0	0	0	0
+th_magic_forest:kirisame_marisa	1	0	0	1	0	0
+th_misc:hakurei_reimu	0	0	1	1	0	0
+th_misc:hinanawi_tenshi	1	1	0	0	0	0
+th_misc:ibuki_suika	0	0	1	2	0	0
+th_misc:morichika_rinnosuke	0	0	0	0	0	0
+th_misc:onozuka_komachi	0	0	1	2	0	0
+th_misc:reiuji_utsuho	0	0	1	1	0	0
+th_misc:shikieiki	1	1	0	1	0	0
+th_mount:ayayaya	0	0	1	0	0	0
+th_mount:hatate	1	0	0	0	0	0
+th_mount:kawashiro_nitori	0	0	0	1	0	0
+th_redhouse:baka	1	0	0	0	0	0
+th_redhouse:daiyousei	1	0	0	1	0	0
+th_redhouse:furandoru	0	0	0	0	0	0
+th_redhouse:hoan_meirin	1	1	0	0	0	0
+th_redhouse:koakuma	0	0	1	1	0	0
+th_redhouse:maid_sakuya	1	0	0	1	1	1
+th_redhouse:pachuri	1	0	0	0	0	0
+th_redhouse:remilia	0	0	1	0	0	0
+timegap:time_slot	1	0	0	1	0	0
+timegap:vendela	0	0	1	0	0	0
+tulpaaddon:devil	0	0	0	0	0	0
+tulpaaddon:tulpa	0	0	0	1	0	0
+vanilla_override:creeper	0	0	1	1	0	0
+vanilla_override:delayer	0	0	1	1	0	0
+western_cowboy:actor	0	0	0	0	0	0
+western_cowboy:cowboy	1	0	0	0	0	0
+western_cowboy:killer_duelist	0	0	1	0	0	0
+western_cowboy:neutral_duelist	0	0	0	0	0	0
+western_cowboy:warden	0	0	1	4	0	0
+western_cowboy:yidi	0	0	0	0	0	0
+wifi:cat_necromancer	0	0	1	0	0	0
+wifi:custom_pending	0	0	0	0	0	0
+wifi:hide_and_seek_seeker	0	0	1	0	0	0
+xiao_hei_hand:dirt_id	0	0	0	0	0	0
+xiao_hei_hand:super_loose_end	0	0	0	2	0	0
+xiaoyu:changhong_xian	1	1	0	2	0	0
+xiaoyu:gao_xiaodi	1	1	0	1	0	0
+xiaoyu:huang	0	0	1	1	0	0
+xiaoyu:huang_thrall	0	0	1	1	0	0
+xiaoyu:taiyuan_shangqing	0	0	1	1	0	0
+xiaoyu:yaoji	0	0	1	1	0	0
+xiaoyu:youhun	0	0	1	0	0	0
+
+# POOL（平民且非警长、门禁已实现）=19
+bouns:telegrapher
+noellesroles:accountant
+noellesroles:alchemist
+noellesroles:athlete
+noellesroles:broadcaster
+noellesroles:builder
+noellesroles:clockmaker
+noellesroles:doctor
+noellesroles:fighter
+noellesroles:ghost
+noellesroles:glitch_robot
+noellesroles:noisemaker
+noellesroles:painter
+noellesroles:pilot
+noellesroles:recaller
+noellesroles:singer
+noellesroles:star
+noellesroles:veteran
+th_redhouse:maid_sakuya
+
+# UNLOCKED_BUT_EXCLUDED（门禁有实现，但阵营/警长不满足）=0
+
+# 统计 = total 260 / innocent 108 / innocent&!vigilante 83 / withRoleSkill 92 / unlocked 19 / inheritable 19

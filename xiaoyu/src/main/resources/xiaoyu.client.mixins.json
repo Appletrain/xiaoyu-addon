@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "net.xiaoyu.addon.mixin.client",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "AnimalDisguiseRenderMixin",
+    "BlockedActionMixin",
+    "ForceHiddenMixin",
+    "InventoryPlayerGridMixin",
+    "JiuhuFoxRenderMixin",
+    "MarkedHighlightMixin",
+    "MutePsychoDroneMixin",
+    "NoShopWhilePossessingMixin",
+    "PossessingNotSpectatorClientMixin",
+    "ScreenInvoker",
+    "SpectatorVisionWhilePossessingMixin",
+    "TraitorDisplayRoleMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

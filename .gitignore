@@ -1,0 +1,47 @@
+# ============================================================
+# 小雨（xiaoyu）工作区版本库
+# 只跟踪我们自己写的源码 / 文档 / 脚本。
+# 官方源码、依赖 jar、构建产物、反编译解包、大素材一律不入库。
+# ============================================================
+
+# ---- 构建产物 / Gradle / IDE ----
+.gradle/
+build/
+out/
+bin/
+.idea/
+*.iml
+.vscode/
+
+# ---- 二进制与压缩包（依赖 jar、产物 jar、素材包） ----
+*.jar
+*.zip
+*.7z
+*.rar
+
+# ---- 日志 ----
+*.log
+*.log.*
+
+# ---- 产物备份（dist 下回滚用的旧 jar 副本） ----
+*.bak
+dist/rollback/
+
+# ---- 下划线开头的一律是草稿 / 解包 / 排障临时物 ----
+# 例：_core39/ _hbcore/ _srejar/ _ext_gengduo/ _new_src/ _deliver/ _crash_* _dumps/
+_*
+.dsh-acl-report/
+
+# ---- 只读参考资料（体积大，不作为源码入库） ----
+StarRailExpress-master/
+哈比列车角色接口v2接入包-2.0.25/
+
+# ---- 酒狐素材：whisper 模型缓存 2.3GB、预览图、试听音频 ----
+jiuhu-model/_models/
+jiuhu-model/preview/
+jiuhu-model/sounds/
+jiuhu-model/__pycache__/
+
+# ---- Python 缓存 ----
+__pycache__/
+*.pyc

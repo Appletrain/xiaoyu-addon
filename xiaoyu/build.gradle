@@ -1,0 +1,150 @@
+plugins {
+    id 'fabric-loom' version '1.17.13'
+    id 'maven-publish'
+}
+
+version = project.mod_version
+group = project.maven_group
+
+base {
+    archivesName = project.archives_base_name
+}
+
+repositories {
+    maven { url 'https://maven.aliyun.com/repository/public/' }
+    mavenCentral()
+    maven { url "https://maven.shedaniel.me/" }
+    maven { url "https://maven.terraformersmc.com/releases/" }
+    maven {
+        name = "Ladysnake Mods"
+        url = 'https://maven.ladysnake.org/releases'
+    }
+    maven {
+        name = "Modrinth"
+        url = "https://api.modrinth.com/maven"
+        content { includeGroup "maven.modrinth" }
+    }
+    maven {
+        name = "GeckoLib"
+        url = 'https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/'
+        content { includeGroup "software.bernie.geckolib" }
+    }
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${project.minecraft_version}"
+    // 源 Mod 用官方 Mojang mappings，本模组必须对齐，否则签名对不上
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${project.loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+    // 源 Mod 通过 CCA 暴露组件（SREGameWorldComponent 等）
+    modImplementation "org.ladysnake.cardinal-components-api:cardinal-components-base:${project.cca_version}"
+    modImplementation "org.ladysnake.cardinal-components-api:cardinal-components-entity:${project.cca_version}"
+    modImplementation "org.ladysnake.cardinal-components-api:cardinal-components-world:${project.cca_version}"
+
+    // 源 Mod 用 SREConfig 实现其 ConfigData，缺这个依赖会编译报 "cannot access ConfigData"
+    modImplementation("me.shedaniel.cloth:cloth-config-fabric:${project.cloth_config_version}") {
+        exclude(group: "net.fabricmc.fabric-api")
+    }
+
+    // ===== 本地 jar：源 Mod 构建产物 + 它自带的前置 + 哈比列车核心 =====
+    // 1) 先在 StarRailExpress-master 里执行 gradlew build
+    // 2) 把 build/libs/star_rail_express-<版本>.jar 复制到本工程 libs/
+    modImplementation files("libs/star_rail_express-${project.sre_version}.jar")
+    modImplementation files("libs/wathe-1.3.2.jar")
+    modImplementation files("libs/ratatouille-1.4.3-1.21.1.jar")
+    modImplementation files("libs/sre-lib-1.0.3.jar")
+
+    // 语音隔离 Mixin 需要 voicechat API 的类（仅编译期；运行时由语音 MOD 提供）
+    compileOnly files("libs/voicechat-api-2.6.0.jar")
+
+    // 哈比列车核心（habitrain_core）：角色扩展 API v2 的宿主。
+    // 本模组通过 fabric 入口点 "habitrain:role_extensions" 向它声明角色，
+    // 所以编译期需要它的公开 API（com.habitrain.core.api.role.v2.*）。
+    // ⚠️ 这是**运行时必需**依赖（写进了 fabric.mod.json 的 depends），
+    //    modImplementation 只负责把它供到编译/开发类路径，不会打进本模组的 jar。
+    //    用户整合包侧必须自行提供 habitrain_core >= 2.0.26（2.0.26 改了背包/选人 UI 布局）。
+    //
+    // ⚠️ 版本说明（2026-10-16）：本模组只用 v2 公开 API，2.0.23 / 2.0.24 / 2.0.25 都具备，
+    //    所以编译期用哪个版本都能过（实测三个都能编译）。
+    //    这里固定用 2.0.39 以对齐**运行时实际版本**，避免「编译过了但运行期签名不同」的隐患。
+    //    2026-12-02：官方升级到 2.0.39，开发基线随之切换（已实测本工程源码对 2.0.26 / 2.0.39 都能编译）。
+    modImplementation files("libs/habitrain_core-2.0.39.jar")
+
+    // GeckoLib：酒狐 winefox 模型渲染（用户 2026-11-29 定案）。仅编译期供类路径，
+    // 运行时由整合包自带的 geckolib-fabric-1.21.1-4.9.2.jar 提供（fabric.mod.json 已声明 depends）。
+    modImplementation "software.bernie.geckolib:geckolib-fabric-${project.minecraft_version}:${project.geckolib_version}"
+}
+
+processResources {
+    inputs.property "version", project.version
+    inputs.property "minecraft_version", project.minecraft_version
+    inputs.property "loader_version", project.loader_version
+    filteringCharset "UTF-8"
+
+    filesMatching("fabric.mod.json") {
+        expand "version": project.version,
+                "minecraft_version": project.minecraft_version,
+                "loader_version": project.loader_version
+    }
+}
+
+def targetJavaVersion = 21
+tasks.withType(JavaCompile).configureEach {
+    it.options.encoding = "UTF-8"
+    if (targetJavaVersion >= 10 || JavaVersion.current().isJava10Compatible()) {
+        it.options.release.set(targetJavaVersion)
+    }
+}
+
+java {
+    def javaVersion = JavaVersion.toVersion(targetJavaVersion)
+    if (JavaVersion.current() < javaVersion) {
+        toolchain.languageVersion = JavaLanguageVersion.of(targetJavaVersion)
+    }
+}
+
+// ===== 权威验证入口：gradlew verify =====
+// 一条命令搞定「构建 + 交付物校验」：jar 完整性 / 字节码事实 / 源码级开关断言 / 与源 Mod 的对照。
+// 校验逻辑全在 tools/verify_xiaoyu_jar.ps1（纯 ASCII，环境变量传参），此处只负责接线，
+// 避免出现「两份验证逻辑」。
+tasks.register('verify', Exec) {
+    // dependsOn 'assemble' (NOT 'build'): `build` depends on `check`, and we hook `check -> verify` below.
+    // Depending on `build` here would create the cycle build -> check -> verify -> build.
+    dependsOn 'assemble'
+    group = 'verification'
+    description = 'Build, then run tools/verify_xiaoyu_jar.ps1 (jar + bytecode + source-level + source-mod parity checks)'
+
+    def jdkHome = System.getenv('JAVA_HOME') ?: 'E:\\桌面\\整合包\\java21'
+    def sreSrc = System.getenv('SRE_SRC_DIR') ?: 'E:\\yuanma\\StarRailExpress-master'
+
+    environment 'V_JAR',        "${projectDir}\\build\\libs\\xiaoyu-${project.version}.jar"
+    environment 'V_DEVJAR',     "${projectDir}\\build\\devlibs\\xiaoyu-${project.version}-dev.jar"
+    environment 'V_JAVA21',     "${jdkHome}\\bin"
+    environment 'V_ADDON',      "${projectDir}"
+    environment 'V_SRC',        sreSrc
+
+    // Never let Gradle skip verification: an UP-TO-DATE `verify` would produce no RESULT line,
+    // which makes the canonical command look like it verified nothing.
+    outputs.upToDateWhen { false }
+
+    if (System.getProperty('os.name').toLowerCase().contains('windows')) {
+        commandLine 'powershell', '-ExecutionPolicy', 'Bypass', '-File', "${projectDir}\\tools\\verify_xiaoyu_jar.ps1"
+    } else {
+        commandLine 'pwsh', '-File', "${projectDir}/tools/verify_xiaoyu_jar.ps1"
+    }
+}
+
+// Hook verification into the standard Gradle lifecycle. Deliberately on `test` (not `check`), and as a
+// FINALIZER rather than a dependency:
+//   test.finalizedBy verify   =>  assemble -> verify -> test            (acyclic)
+//   gradlew build             =>  build -> check -> test -> verify      (so `build` verifies too)
+//   gradlew test              =>  test -> verify                        (the conventional command verifies)
+// Why finalizedBy instead of dependsOn: this project has no JUnit sources, so the java plugin's `test` task
+// runs with NO-SOURCE and Gradle still WIPES build/test-results/test when it executes. As a dependency,
+// verify wrote its JUnit XML first and `test` then deleted it, leaving the standard report path empty (which
+// is exactly what makes tooling report "no canonical test command detected"). Finalized, verify runs last and
+// its report survives:
+//   build/test-results/test/TEST-xiaoyu-verifier.xml   (standard schema, written by the verifier script)
+tasks.named('test') { finalizedBy 'verify' }

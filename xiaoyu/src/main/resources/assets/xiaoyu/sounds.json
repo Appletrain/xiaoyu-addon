@@ -1,0 +1,274 @@
+{
+  "taiyuan_frenzy": {
+    "subtitle": "subtitles.xiaoyu.taiyuan_frenzy",
+    "sounds": [
+      {
+        "name": "xiaoyu:taiyuan_frenzy",
+        "stream": true
+      }
+    ]
+  },
+  "taiyuan_realm_enter": {
+    "subtitle": "subtitles.xiaoyu.taiyuan_realm_enter",
+    "sounds": [
+      {
+        "name": "xiaoyu:taiyuan_realm_enter",
+        "stream": false
+      }
+    ]
+  },
+  "taiyuan_spawn_music": {
+    "subtitle": "subtitles.xiaoyu.taiyuan_spawn_music",
+    "sounds": [
+      {
+        "name": "xiaoyu:taiyuan_spawn_music",
+        "stream": false
+      }
+    ]
+  },
+  "moon_sun_end_bell": {
+    "subtitle": "subtitles.xiaoyu.moon_sun_end_bell",
+    "sounds": [
+      {
+        "name": "xiaoyu:moon_sun_end_bell",
+        "stream": false
+      }
+    ]
+  },
+  "moon_sun_tick": {
+    "subtitle": "subtitles.xiaoyu.moon_sun_tick",
+    "sounds": [
+      {
+        "name": "xiaoyu:moon_sun_tick",
+        "stream": false
+      }
+    ]
+  },
+  "moon_sun_cast": {
+    "subtitle": "subtitles.xiaoyu.moon_sun_cast",
+    "sounds": [
+      {
+        "name": "xiaoyu:moon_sun_cast",
+        "stream": false
+      }
+    ]
+  },
+  "changhong_bow_shot": {
+    "subtitle": "subtitles.xiaoyu.changhong_bow_shot",
+    "sounds": [
+      {
+        "name": "xiaoyu:changhong_bow_shot",
+        "stream": false
+      }
+    ]
+  },
+  "changhong_awaken_music": {
+    "subtitle": "subtitles.xiaoyu.changhong_awaken_music",
+    "sounds": [
+      {
+        "name": "xiaoyu:changhong_awaken_music",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/environment/night1": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/environment/night1",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/feed10": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/feed10",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/feed11": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/feed11",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/feed1": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/feed1",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/tamed5": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/tamed5",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/tamed10": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/tamed10",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/tamed2": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/tamed2",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle62": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle62",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle66": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle66",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle68": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle68",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle77": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle77",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle15": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle15",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle23": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle23",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/death4": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/death4",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle19": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle19",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle29": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle29",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/find_target8": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/find_target8",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/mode/idle17": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/mode/idle17",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/death12": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/death12",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/death13": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/death13",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/death21": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/death21",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/death7": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/death7",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/environment/morning7": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/environment/morning7",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/ai/tamed1": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/ai/tamed1",
+        "stream": false
+      }
+    ]
+  },
+  "jiuhu/environment/night10": {
+    "sounds": [
+      {
+        "name": "xiaoyu:jiuhu/environment/night10",
+        "stream": false
+      }
+    ]
+  }
+}

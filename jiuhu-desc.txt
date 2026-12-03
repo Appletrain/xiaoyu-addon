@@ -1,0 +1,67 @@
+=====zh_cn
+[announcement.star.goals.jiuhu]
+活下去，和主人一起赢。
+
+[announcement.star.role.jiuhu]
+酒狐
+
+[info.screen.roleid.jiuhu]
+「哦呀斯密～主人。」
+
+【简介】被喂饱的狐狸会认主。
+别的玩家拿着吃的或喝的东西右键她，就是一次投喂；她只能在你喂过她之后，按 E 从喂过她的人里挑一个当主人。
+主人每喂她一次，好感度就升一级；满五级后她会拿出棋盘，和主人下一局。
+
+【注意】她自己不能吃、也不能喝；只有她头上冒出「想吃 / 想喝」的时候，投喂才喂得进去。
+主人喂错了东西，好感度会掉。
+她阵亡后会留下一座墓碑，只有主人能右键复活她 —— 代价是主人九成的 SAN、全部物品与全部金币。
+
+[info.screen.roleid.jiuhu.simple]
+只能被投喂、靠好感变强的平民狐狸，死后留下只有主人能开的墓碑。
+
+[star.settings.role.jiuhu]
+【身份】平民阵营 · 酒狐
+【主动】对着喂过你的人按 E 选主人（只能选一次，主人死亡或退服后可重选）。
+【被动】被投喂时积累好感：主人每次喂食 +1 级，喂错 −1 级（最低 1 级）。
+【Lv3】可以和主人下五子棋。
+【Lv5】获得一个蛋糕，能让别人也变成酒狐。
+【阵亡】留下墓碑，只有主人能右键复活。
+
+[star.story.role.jiuhu]
+列车上的酒狐原本是餐车里偷酒喝的小狐狸。
+她不认得路，只认得喂过她的人 —— 谁把吃的递到她嘴边，她就记住谁的气味。
+所以她的忠诚很便宜，也很贵：便宜到一块面包就能换来，贵到要拿全部家当去换她回来。
+
+=====en_us
+[announcement.star.goals.jiuhu]
+Survive, and win together with your master.
+
+[announcement.star.role.jiuhu]
+Wine Fox
+
+[info.screen.roleid.jiuhu]
+"Good evening, master."
+
+[Intro] A well-fed fox picks a master.
+Anyone holding food or a drink can right-click her to feed her; only after being fed can she press E and choose one of the people who fed her as her master.
+Each feeding by the master raises her favorability by one level; at level 5 she brings out a board and plays a game with her master.
+
+[Note] She cannot eat or drink by herself; feeding only works while she is asking for food or a drink.
+Wrong food from her master lowers favorability.
+When she dies she leaves a tombstone that only her master can right-click to revive her - at the cost of 90% of the master's SAN, all items and all coins.
+
+[info.screen.roleid.jiuhu.simple]
+A civilian fox who can only be fed and grows stronger through favorability; leaves a tombstone only her master can open.
+
+[star.settings.role.jiuhu]
+[Role] Civilian faction - Wine Fox
+[Active] Press E to choose a master from those who fed you (once only; can re-choose if the master dies or leaves).
+[Passive] Feeding builds favorability: +1 level per feeding by the master, -1 for wrong food (minimum level 1).
+[Lv3] Play Gomoku with your master.
+[Lv5] Gain a cake that can turn someone else into a Wine Fox.
+[Death] Leave a tombstone only your master can right-click to revive.
+
+[star.story.role.jiuhu]
+The Wine Fox on this train was a little fox that drank from the dining car.
+She never learned the way around, only the people who fed her - whoever holds food to her mouth, she remembers their scent.
+So her loyalty is cheap and expensive at once: cheap as a loaf of bread, costly as everything her master owns.
