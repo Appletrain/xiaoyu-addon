@@ -23,7 +23,16 @@ public record TaiyuanDetachC2S(Action action) implements CustomPacketPayload {
         /** 附身中按 G：主动脱离附身并进入 15 秒里世界。 */
         DETACH_TO_REALM(0),
         /** 里世界中按 G（或玩家自绑的里世界退出键）：提前结束里世界。 */
-        EXIT_REALM(1);
+        EXIT_REALM(1),
+        /**
+         * 「按当前状态该做什么就做什么」。
+         *
+         * <p>为什么需要它：客户端手里的 {@link net.xiaoyu.addon.role.state.TaiyuanRoleData#getState()}
+         * 是同步值，附身/进入里世界的那一瞬间可能还没到，按状态挑动作会挑错——按了 G
+         * 要么一个包都不发（状态还是 NORMAL），要么把「脱离」发成「退出」。改成把决定权
+         * 交给服务端（状态唯一权威），客户端只负责「我按了」。
+         */
+        AUTO(2);
 
         private final int wireId;
 

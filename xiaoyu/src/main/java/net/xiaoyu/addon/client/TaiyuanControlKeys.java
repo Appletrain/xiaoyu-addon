@@ -33,6 +33,9 @@ public final class TaiyuanControlKeys {
 
     private static KeyMapping exitRealmKey;
 
+    /** 上一次发脱离/退出包的游戏刻，用于 4 tick 去抖。 */
+    private static long lastAutoTick = Long.MIN_VALUE;
+
     private TaiyuanControlKeys() {
     }
 
@@ -82,14 +85,18 @@ public final class TaiyuanControlKeys {
         // 始终排空可选的独立退出键，避免非里世界期间积压点击在进入里世界瞬间误触
         boolean exitKeyPressed = false;
         while (exitRealmKey != null && exitRealmKey.consumeClick()) {
-            if (inRealm && client.screen == null && !isBlockedByExternalControl(player)) {
+            if (client.screen == null && !isBlockedByExternalControl(player)) {
                 exitKeyPressed = true;
             }
         }
 
-        // 仅在附身中或里世界中抢先消费技能键 G；NORMAL / REALM_LOCK 等状态绝不碰 abilityBind
+        // 什么时候抢 G：
+        //   · 附身中 / 里世界中 —— 这两个状态必须由我们接管（官方技能链对旁观者与 SKILL_BANED 都直接 return）；
+        //   · 本地玩家已经是旁观者 —— 附身刚生效、状态同步还没到时的兜底。
+        //     附身必然是旁观者，而 NORMAL 的太渊不是，所以这条兜底不会偷走「标记」用的 G。
+        boolean mayOwnAbilityKey = possessing || inRealm || player.isSpectator();
         boolean abilityPressed = false;
-        if ((possessing || inRealm)
+        if (mayOwnAbilityKey
                 && client.screen == null
                 && !isBlockedByExternalControl(player)) {
             KeyMapping abilityBind = NoellesrolesClient.abilityBind;
@@ -98,10 +105,13 @@ public final class TaiyuanControlKeys {
             }
         }
 
-        if (possessing && abilityPressed) {
-            ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.DETACH_TO_REALM));
-        } else if (inRealm && (abilityPressed || exitKeyPressed)) {
-            ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.EXIT_REALM));
+        if (abilityPressed || exitKeyPressed) {
+            // 交 ACTION.Auto：客户端状态可能还停在 NORMAL，服务端才是唯一权威。
+            // 用 4 tick 去抖，避免同一次连按在网络往返前重复发同一条包。
+            if (client.level != null && client.level.getGameTime() - lastAutoTick >= 4) {
+                lastAutoTick = client.level.getGameTime();
+                ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.AUTO));
+            }
         }
     }
 

@@ -108,6 +108,16 @@ public final class WanyeBloodMechanic {
     private static final Set<UUID> DIED_THIS_ROUND = ConcurrentHashMap.newKeySet();
 
     /**
+     * 正在被拉起的玩家（防重入）。
+     *
+     * <p>2026-12-06 用户报「钱扣了两次、还复活了两次、场上出现两个同一个人」：同一 tick 里
+     * 客户端可能连发多次右键、或者同一名死者身上不止一具尸体，两次调用都通过了
+     * {@code hasBloodTarget} 检查（它在流程最末尾才写入），于是各自复活一次、各扣一次钱。
+     * 这里用「按死者 UUID」的短锁把整段流程串行化，第一次没跑完之前第二次直接拒绝。
+     */
+    private static final Set<UUID> REVIVING = ConcurrentHashMap.newKeySet();
+
+    /**
      * 右键节流用：尸体 UUID → 上次处理的游戏时间。
      *
      * <p>客户端右键会连发，同一 tick 能进 10 次以上；没有节流时每次都白跑一遍校验，
@@ -178,9 +188,13 @@ public final class WanyeBloodMechanic {
         }
         // 同一具尸体 1 秒内只处理一次：2026-11-02 的服端日志里出现过同一 tick 内 11 次重复触发
         // （客户端右键连发），每次都白跑一遍完整校验。按「尸体 UUID + 游戏时间」节流。
+        // 同一 tick 内的重复触发（客户端右键连发）只处理一次。
+        // 2026-12-06 修：原来按 20 tick（1 秒）节流，会把「第一次因为距离不足/次数已满而失败后，
+        // 玩家调整姿势再按」的合法重试一并吞掉 —— 玩家看到的就是「按一次没反应，再按一次才成功」。
+        // 幂等性改由 tryBlood 里的 REVIVING 锁 + hasBloodTarget 保证，这里只去重同 tick 的连发。
         long now = caster.level().getGameTime();
         Long last = LAST_TOUCH.get(body.getUUID());
-        if (last != null && now - last < 20L) {
+        if (last != null && last == now) {
             return net.minecraft.world.InteractionResult.PASS;
         }
         LAST_TOUCH.put(body.getUUID(), now);
@@ -296,8 +310,9 @@ public final class WanyeBloodMechanic {
         XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 的商店商品解析出 {} 件（各发一份）",
                 original.getIdentifier(), shopGifts.size());
 
-        // 施放成本：200 金币（2026-11-02 用户定案）。放在复活之前验，余额不足就不进流程，
-        // 免得「拉起来一半才发现没钱」；真正扣款在拉起成功后（见方法末尾），所以失败不扣钱。
+        // 施放成本：100 金币（2026-11-03 定案）。用户 2026-12-06 口径：**全部前置校验通过后才扣**。
+        // 余额检查放在最前（余额不足连锁都不进），真正扣款放在「开始动世界」的第一行 ——
+        // 这样校验失败一分不扣；复活阶段一旦抛异常就立刻退回，不会留下「扣了钱但没复活」。
         SREPlayerShopComponent casterShop = SREPlayerShopComponent.KEY.get(caster);
         if (casterShop.balance < BLOOD_COST) {
             XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 金币不足（{} < {}），拒绝施放",
@@ -307,13 +322,35 @@ public final class WanyeBloodMechanic {
             return false;
         }
 
-        // 官方复活链路（与医生除颤器一致）：清惩罚/除颤器、恢复重力、传送、切冒险模式、写回放
-        double x = body.getX();
-        double y = body.getY();
-        double z = body.getZ();
-        GameUtils.revivePlayer(dead, x, y, z);
-        dead.setHealth(dead.getMaxHealth());
-        body.discard();
+        // 从这里开始才是「会改变世界」的部分：先按死者 UUID 上锁（同 tick 连点 / 重复尸体都进不来），
+        // 再占名额、扣钱，最后才复活。
+        if (!REVIVING.add(dead.getUUID())) {
+            return false;
+        }
+        try {
+            data.addBloodTarget(dead.getUUID());
+            casterShop.addToBalance(-BLOOD_COST);
+            casterShop.sync();
+
+            // 官方复活链路（与医生除颤器一致）：清惩罚/除颤器、恢复重力、传送、切冒险模式、写回放
+            double x = body.getX();
+            double y = body.getY();
+            double z = body.getZ();
+            try {
+                GameUtils.revivePlayer(dead, x, y, z);
+                dead.setHealth(dead.getMaxHealth());
+            } catch (Throwable t) {
+                // 复活本身失败：把钱退回去，名额保持已消耗（避免反复点击诱发同一个异常）
+                casterShop.addToBalance(BLOOD_COST);
+                casterShop.sync();
+                XiaoyuAddon.LOGGER.error("[荒] 万业真血：复活 {} 时抛异常，已退回 {} 金币",
+                        dead.getGameProfile().getName(), BLOOD_COST, t);
+                return false;
+            }
+            // 同一名死者的尸体可能不止一具（重复击杀 / 外部系统补刀）：全部清掉，
+            // 否则第二具尸体还能再被右键一次，就是用户看到的「两个同一个人」。
+            discardBodiesOf(dead, body);
+
 
         // 背包与金币在复活时清空（2026-11-02 用户定案：「被荒复活后的玩家，清空背包物品和金币」）。
         // 不清的话，被拉起来的人还带着死前那一包平民物资、还能接着花平民任务攒下的金币 ——
@@ -355,9 +392,7 @@ public final class WanyeBloodMechanic {
             give(dead, gift);
         }
 
-        data.addBloodTarget(dead.getUUID());
-        // 扣款放在最后：复活、发物品、通报都成功之后才扣，失败路径不会白花 200 金币。
-        casterShop.addToBalance(-BLOOD_COST);
+        // 占名额与扣款已在流程开头完成（见上），这里只发提示与通报。
         dead.displayClientMessage(Component.translatable("message.xiaoyu.huang.blood_target_self")
                 .withStyle(ChatFormatting.DARK_RED), false);
         caster.displayClientMessage(Component.translatable("message.xiaoyu.huang.blood_used",
@@ -375,6 +410,30 @@ public final class WanyeBloodMechanic {
         XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 拉起了 {}", caster.getGameProfile().getName(),
                 dead.getGameProfile().getName());
         return true;
+        } finally {
+            REVIVING.remove(dead.getUUID());
+        }
+    }
+
+    /**
+     * 清掉这名死者的**全部**尸体。
+     *
+     * <p>正常一局只会有一具；但重复判死或外部系统补刀时会出现第二具，留下来就能被再右键一次，
+     * 于是同一个人被复活两次、金币扣两次（2026-12-06 用户报的现象）。
+     */
+    private static void discardBodiesOf(ServerPlayer dead, PlayerBodyEntity clicked) {
+        if (clicked != null && !clicked.isRemoved()) {
+            clicked.discard();
+        }
+        if (dead == null || dead.level() == null) {
+            return;
+        }
+        net.minecraft.world.phys.AABB area = dead.getBoundingBox().inflate(48.0D);
+        for (PlayerBodyEntity other : dead.level().getEntitiesOfClass(PlayerBodyEntity.class, area)) {
+            if (other != clicked && dead.getUUID().equals(other.getPlayerUuid())) {
+                other.discard();
+            }
+        }
     }
 
     private static void give(ServerPlayer player, ItemStack stack) {

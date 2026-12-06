@@ -257,6 +257,13 @@ public final class TaiyuanMechanics {
         return switch (action) {
             case DETACH_TO_REALM -> state == TaiyuanRoleData.State.POSSESSING ? action : null;
             case EXIT_REALM -> state == TaiyuanRoleData.State.REALM ? action : null;
+            // AUTO：客户端不确定自己处于哪种状态时只表达「按了键」，由服务端权威状态决定
+            case AUTO -> switch (state) {
+                case POSSESSING -> net.xiaoyu.addon.network.TaiyuanDetachC2S.Action.DETACH_TO_REALM;
+                case REALM -> net.xiaoyu.addon.network.TaiyuanDetachC2S.Action.EXIT_REALM;
+                // NORMAL / REALM_LOCK / GHOST 等状态下按键没有意义，忽略
+                default -> null;
+            };
         };
     }
 
