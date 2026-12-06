@@ -331,23 +331,42 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         removeBoard();
     }
 
-    /** 真正把方块拿掉（中断、结算后超时都走这里）。 */
+    /** 真正把方块拿掉（中断、结算后超时都走这里）。九格一起拆。 */
     private void removeBoard() {
         if (level == null || level.isClientSide || !(level instanceof ServerLevel serverLevel)) {
             return;
         }
         clearOwnerBoard(serverLevel);
-        selfRemoving = true;
-        level.removeBlock(worldPosition, false);
-        selfRemoving = false;
+        removeAllParts();
     }
 
-    /** 方块被外部破坏（爆炸/活塞/人拆）：按中断处理。 */
+    /** 方块被外部破坏（爆炸/活塞/人拆）：按中断处理，并把剩下八格一起拿掉。 */
     public void onBoardRemoved() {
         if (selfRemoving || !(level instanceof ServerLevel serverLevel)) {
             return;
         }
         clearOwnerBoard(serverLevel);
+        removeAllParts();
+    }
+
+    /** 拆掉以本实体为中心的一圈九格（中心也是其中一格）。 */
+    private void removeAllParts() {
+        if (level == null || level.isClientSide) {
+            return;
+        }
+        selfRemoving = true;
+        try {
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos part = worldPosition.offset(dx, 0, dz);
+                    if (level.getBlockState(part).is(AddonBlocks.JIUHU_GOMOKU)) {
+                        level.removeBlock(part, false);
+                    }
+                }
+            }
+        } finally {
+            selfRemoving = false;
+        }
     }
 
     private void clearOwnerBoard(ServerLevel serverLevel) {

@@ -13,9 +13,11 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.xiaoyu.addon.block.AddonBlocks;
+import net.xiaoyu.addon.block.JiuhuGomokuBlock;
 import net.xiaoyu.addon.block.JiuhuGomokuBlockEntity;
 
 import java.util.Map;
@@ -140,10 +142,27 @@ public final class JiuhuGomoku {
             }
         }
 
-        boolean placed = level.setBlockAndUpdate(target, AddonBlocks.JIUHU_GOMOKU.defaultBlockState());
+        // 九格全铺：中心放方块实体，外圈八格只是「可点击的桌面」（2026-12-06 改成真 3×3）
+        boolean placed = true;
+        for (int dx = -1; dx <= 1 && placed; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                BlockPos part = target.offset(dx, 0, dz);
+                BlockState state = AddonBlocks.JIUHU_GOMOKU.defaultBlockState()
+                        .setValue(JiuhuGomokuBlock.PART, JiuhuGomokuBlock.partOf(dx, dz));
+                if (!level.setBlockAndUpdate(part, state)) {
+                    placed = false;
+                    break;
+                }
+            }
+        }
         if (!placed || !(level.getBlockEntity(target) instanceof JiuhuGomokuBlockEntity board)) {
-            if (placed) {
-                level.removeBlock(target, false);
+            for (int dx = -1; dx <= 1; dx++) {
+                for (int dz = -1; dz <= 1; dz++) {
+                    BlockPos part = target.offset(dx, 0, dz);
+                    if (level.getBlockState(part).is(AddonBlocks.JIUHU_GOMOKU)) {
+                        level.removeBlock(part, false);
+                    }
+                }
             }
             fox.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.gomoku_blocked")
                     .withStyle(ChatFormatting.GRAY), true);

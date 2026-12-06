@@ -125,23 +125,31 @@ tasks.register('verify', Exec) {
 
     def isWindows = System.getProperty('os.name').toLowerCase().contains('windows')
     def pythonCmd = resolvePython3(isWindows)
-    if (pythonCmd != null) {
-        commandLine pythonCmd, file('tools/verify_xiaoyu_jar.py').absolutePath
-    } else if (isWindows) {
-        logger.lifecycle("[verify] 没找到可用的 Python 3，退回 PowerShell 校验器")
-        commandLine 'powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
-                '-File', file('tools/verify_xiaoyu_jar.ps1').absolutePath
-    } else {
-        throw new GradleException('找不到 Python 3：请设置 XIAOYU_PYTHON 或安装 python3')
+    if (pythonCmd == null) {
+        // 旧的 tools/verify_xiaoyu_jar.ps1 停留在 2026-11 的断言上（拆包 + 换基线后大面积误报），
+        // 不要拿它兜底误导人：找不到 Python 就明确报错，让人去配。
+        throw new GradleException(
+                '找不到可用的 Python 3。三选一：\n' +
+                '  1) 设环境变量 XIAOYU_PYTHON=<python.exe 绝对路径>\n' +
+                '  2) 把路径写进 tools/python-path.txt（一行，本地文件，不入库）\n' +
+                '  3) 让 PATH 里的 python3 / python 能跑 Python 3')
     }
+    commandLine pythonCmd, file('tools/verify_xiaoyu_jar.py').absolutePath
 }
 
-/** 依次试 XIAOYU_PYTHON、python3、python、py，返回第一个真能跑 Python 3 的。 */
+/** 依次试 XIAOYU_PYTHON、tools/python-path.txt、python3、python、py，返回第一个真能跑 Python 3 的。 */
 static String resolvePython3(boolean isWindows) {
     def candidates = []
     def override = System.getenv('XIAOYU_PYTHON')
     if (override) {
         candidates << override
+    }
+    def pointerFile = new File('tools/python-path.txt')
+    if (pointerFile.isFile()) {
+        def pointed = pointerFile.text.readLines().find { it?.trim() }?.trim()
+        if (pointed) {
+            candidates << pointed
+        }
     }
     candidates += (isWindows ? ['python3', 'python', 'py'] : ['python3', 'python'])
     def tried = [] as Set

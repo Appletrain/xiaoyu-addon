@@ -5,21 +5,22 @@
   "plugin": "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "VoiceIsolationMixin",
-    "SkinBroadcastMixin",
-    "TaiyuanDeathGuardMixin",
-    "UntargetableWhileHeldMixin",
+    "HuangExternalDeathMixin",
+    "JiuhuEyeHeightMixin",
+    "JiuhuTaskBiasMixin",
     "NoPickupWhilePossessingMixin",
     "PossessingAliveCheckMixin",
-    "XiaoNaoWhitelistMixin",
+    "SkinBroadcastMixin",
+    "TaiyuanDeathGuardMixin",
     "TraitorFactionMixin",
-    "TraitorXiaoNaoMixin",
-    "TraitorTeamKillStatMixin",
     "TraitorMoodMixin",
     "TraitorTaskRewardMixin",
+    "TraitorTeamKillStatMixin",
     "TraitorWinCrownMixin",
-    "HuangExternalDeathMixin",
-    "JiuhuEyeHeightMixin"
+    "TraitorXiaoNaoMixin",
+    "UntargetableWhileHeldMixin",
+    "VoiceIsolationMixin",
+    "XiaoNaoWhitelistMixin"
   ],
   "injectors": {
     "defaultRequire": 1

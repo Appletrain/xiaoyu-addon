@@ -20,7 +20,7 @@ import org.lwjgl.glfw.GLFW;
  * <ul>
  *   <li>附身中：复用原版背包键（E）打开选人面板；复用 SRE 技能键（G）脱离附身并进入里世界；</li>
  *   <li>里世界中：复用 SRE 技能键（G）提前退出里世界（不再默认占用 Y，避免与他模组冲突）；</li>
- *   <li>仍保留可选的独立里世界退出键（默认 {@code GLFW_KEY_UNKNOWN} 未绑定），玩家可按习惯自行绑定。</li>
+ *   <li>独立里世界退出键默认绑定 Y（与职业介绍里的说明一致），按 G 同样可以提前结束。</li>
  * </ul>
  *
  * <p>必须在 {@link ClientTickEvents#START_CLIENT_TICK} 执行：上游 {@code NoellesrolesClient}
@@ -50,11 +50,11 @@ public final class TaiyuanControlKeys {
     }
 
     public static void register() {
-        // 默认不占用 Y（GLFW_KEY_UNKNOWN = -1），避免与他模组冲突；按 G 即可提前退出里世界
+        // 默认 Y（小鱼 2026-12-06：独立退出键要绑 Y，和职业介绍一致）；按 G 也能提前结束
         exitRealmKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.xiaoyu.taiyuan.exit_realm",
                 InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_UNKNOWN,
+                GLFW.GLFW_KEY_Y,
                 "key.categories.xiaoyu"));
         // 挂 START_CLIENT_TICK：严格早于 NoellesrolesClient 的 END_CLIENT_TICK 消费技能键
         ClientTickEvents.START_CLIENT_TICK.register(TaiyuanControlKeys::tick);
