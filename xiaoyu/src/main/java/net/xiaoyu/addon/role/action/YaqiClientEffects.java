@@ -1,11 +1,13 @@
 package net.xiaoyu.addon.role.action;
 
+import com.habitrain.core.api.EffectOwnershipApi;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.catalog.YaqiRoles;
 /**
  * 妖姬「黑雾」形态的表现层辅助（**服务端**调用，类名里的 Client 指的是"给客户端看的效果"）。
@@ -55,6 +57,7 @@ public final class YaqiClientEffects {
                     MIST_EFFECT_REFRESH_TICKS,
                     0, false, false, true));
         }
+        EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YAQI_MIST);
 
         // 速度 I（需求原文）
         MobEffectInstance speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
@@ -64,6 +67,7 @@ public final class YaqiClientEffects {
                     MIST_EFFECT_REFRESH_TICKS,
                     0, false, false, true));
         }
+        EffectOwnershipApi.claim(player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_YAQI_MIST);
 
         spawnMistParticles(player);
     }
@@ -92,14 +96,12 @@ public final class YaqiClientEffects {
      * 这里的判据是「效果剩余时长 ≤ 我们续期的上限」，说明是我们续的。
      */
     public static void clearMistEffects(ServerPlayer player) {
-        MobEffectInstance invis = player.getEffect(MobEffects.INVISIBILITY);
-        if (invis != null && invis.getDuration() <= MIST_EFFECT_REFRESH_TICKS) {
-            player.removeEffect(MobEffects.INVISIBILITY);
+        if (player == null) {
+            return;
         }
-        MobEffectInstance speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
-        if (speed != null && speed.getDuration() <= MIST_EFFECT_REFRESH_TICKS
-                && speed.getAmplifier() == 0) {
-            player.removeEffect(MobEffects.MOVEMENT_SPEED);
-        }
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YAQI_MIST);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_YAQI_MIST);
     }
 }

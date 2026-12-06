@@ -2,15 +2,15 @@ package net.xiaoyu.addon.item;
 
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.core.Registry;
-import net.minecraft.core.RegistryAccess;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.item.BowItem;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.Item;
@@ -18,7 +18,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
-import net.minecraft.world.item.enchantment.Enchantment;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.xiaoyu.addon.XiaoyuAddon;
 
@@ -49,13 +48,19 @@ public final class AddonItems {
     private static final Map<String, Item> ITEMS = new LinkedHashMap<>();
 
     /**
-     * 「当前注册表来源」——服务器在 SERVER_STARTED、客户端在 CLIENT_STARTED 各登记一次。
-     *
-     * 为什么需要：1.21 的附魔是**动态注册表**（{@link Enchantments#POWER} 只是个 ResourceKey），
-     * 而商店条目/创造栏要在**没有玩家上下文**的时机造出「加强版长虹弓」，只能靠这个来源拿 Holder。
-     * 取不到就退回「无附魔的同名弓」，不会崩也不会报错。
+     * 当前运行中的服务端实例（专用服或单人内置服务端），在 SERVER_STARTING/SERVER_STARTED 登记、
+     * SERVER_STOPPED 清理。与客户端注册表来源严格分离，避免单人模式下内置服务端覆盖客户端来源。
      */
-    private static volatile Supplier<RegistryAccess> REGISTRY_SUPPLIER;
+    private static volatile MinecraftServer ACTIVE_SERVER;
+
+    /**
+     * 客户端注册表来源（仅在客户端 CLIENT_STARTED 登记一次）。
+     * 1.21 的附魔是**动态注册表**（{@link Enchantments#POWER} 只是个 ResourceKey），
+     * 创造栏直接使用上下文的 {@code entries.getContext().holders()}；
+     * 商店展示等无显式上下文场景则按当前逻辑端严格区分服务端与客户端来源，
+     * 避免单人世界同 JVM 下拿错注册表的 Holder 导致发包编码失败。
+     */
+    private static volatile Supplier<HolderLookup.Provider> CLIENT_REGISTRY_SUPPLIER;
 
     /**
      * 长虹弓 —— 长虹仙的初始物品。耐久 382 = 原版弓（与移植来源 mod 一致）。
@@ -70,13 +75,13 @@ public final class AddonItems {
             new Item(new Item.Properties().stacksTo(16)));
 
     /** 加强版长虹弓「力量」等级（用户 2026-09-15 定案） */
-    public static final int PLUS_BOW_POWER_LEVEL = 3;
+    public static final int PLUS_BOW_POWER_LEVEL = ChanghongBowEnchantments.POWER_LEVEL;
 
     /** 加强版长虹弓「多重射击」等级 */
-    public static final int PLUS_BOW_MULTISHOT_LEVEL = 1;
+    public static final int PLUS_BOW_MULTISHOT_LEVEL = ChanghongBowEnchantments.MULTISHOT_LEVEL;
 
     /** 加强版长虹弓「冲击」等级（II） */
-    public static final int PLUS_BOW_PUNCH_LEVEL = 2;
+    public static final int PLUS_BOW_PUNCH_LEVEL = ChanghongBowEnchantments.PUNCH_LEVEL;
 
     /**
      * 加强版长虹弓 —— 长虹仙商店 600 金币的升级武器（用户 2026-09-15 定案，名字就叫「加强版」）。
@@ -140,10 +145,12 @@ public final class AddonItems {
                         .build());
 
         ItemGroupEvents.modifyEntriesEvent(CHANGHONG_TAB_KEY).register(entries -> {
+            HolderLookup.Provider holders = entries.getContext() == null ? null : entries.getContext().holders();
             for (Item item : ITEMS.values()) {
                 if (item == CHANGHONG_BOW_PLUS) {
-                    // 加强版在创造栏里也带附魔，否则「加强版」看起来和普通长虹弓一模一样
-                    entries.accept(changhongBowPlus());
+                    // 加强版在创造栏里也带附魔，否则「加强版」看起来和普通长虹弓一模一样。
+                    // 直接使用创造栏上下文的 HolderLookup.Provider，保证与客户端发包编码器同一份注册表。
+                    entries.accept(holders != null ? changhongBowPlus(holders) : changhongBowPlus());
                 } else {
                     entries.accept(item);
                 }
@@ -201,38 +208,42 @@ public final class AddonItems {
      * 属于玩法改动，用户没要求就**先不做**（代码里留了这条说明，需要时再加）。</li>
      * </ul>
      *
-     * @param registries 能查附魔注册表的 RegistryAccess；传 null 时退回「无附魔的同名弓」
+     * @param registries 能查附魔注册表的 HolderLookup.Provider（含 RegistryAccess）；传 null 时退回「无附魔的同名弓」
      */
-    public static ItemStack changhongBowPlus(RegistryAccess registries) {
+    public static ItemStack changhongBowPlus(HolderLookup.Provider registries) {
         ItemStack stack = new ItemStack(CHANGHONG_BOW_PLUS);
-        if (registries == null) {
-            return stack;
-        }
-        Registry<Enchantment> enchantments = registries.registryOrThrow(Registries.ENCHANTMENT);
-        applyEnchantment(stack, enchantments, Enchantments.POWER, PLUS_BOW_POWER_LEVEL);
-        applyEnchantment(stack, enchantments, Enchantments.MULTISHOT, PLUS_BOW_MULTISHOT_LEVEL);
-        applyEnchantment(stack, enchantments, Enchantments.PUNCH, PLUS_BOW_PUNCH_LEVEL);
-        return stack;
+        return ChanghongBowEnchantments.applyPlusBowEnchantments(stack, registries);
     }
 
-    /** 用「当前注册表来源」造加强版（商店条目显示 / 创造栏用；拿不到注册表就退回无附魔）。 */
+    /** 用「当前逻辑端对应的注册表来源」造加强版（商店条目展示用；拿不到注册表就退回无附魔）。 */
     public static ItemStack changhongBowPlus() {
-        Supplier<RegistryAccess> supplier = REGISTRY_SUPPLIER;
-        return changhongBowPlus(supplier == null ? null : supplier.get());
+        return changhongBowPlus(resolveRegistriesForCurrentSide());
     }
 
-    /** 登记「当前注册表来源」（服务器 SERVER_STARTED / 客户端 CLIENT_STARTED 各调一次）。 */
-    public static void setRegistrySupplier(Supplier<RegistryAccess> supplier) {
-        REGISTRY_SUPPLIER = supplier;
+    /** 解析当前逻辑端（服务端线程 vs 客户端）对应的注册表来源。 */
+    private static HolderLookup.Provider resolveRegistriesForCurrentSide() {
+        MinecraftServer server = ACTIVE_SERVER;
+        return ChanghongBowEnchantments.selectRegistries(
+                server == null ? null : server::isSameThread,
+                server == null ? null : server::registryAccess,
+                CLIENT_REGISTRY_SUPPLIER);
     }
 
-    /** 取 Holder 后写进物品（与源 Mod 猎人弓同一写法：{@code holders().filter(h -> h.is(key))}）。 */
-    private static void applyEnchantment(ItemStack stack, Registry<Enchantment> enchantments,
-            ResourceKey<Enchantment> key, int level) {
-        enchantments.holders()
-                .filter(holder -> holder.is(key))
-                .findFirst()
-                .ifPresent(holder -> stack.enchant(holder, level));
+    /** 登记当前运行中的服务端实例（SERVER_STARTING / SERVER_STARTED 调用）。 */
+    public static void setActiveServer(MinecraftServer server) {
+        ACTIVE_SERVER = server;
+    }
+
+    /** 清理已停止的服务端实例（SERVER_STOPPED 调用），避免单人退回主菜单后残留旧引用。 */
+    public static void clearActiveServer(MinecraftServer server) {
+        if (server == null || ACTIVE_SERVER == server) {
+            ACTIVE_SERVER = null;
+        }
+    }
+
+    /** 登记客户端注册表来源（仅在客户端 CLIENT_STARTED 调用）。 */
+    public static void setClientRegistrySupplier(Supplier<HolderLookup.Provider> supplier) {
+        CLIENT_REGISTRY_SUPPLIER = supplier;
     }
 
     /** 按 path 取物品（找不到返回 null）。 */

@@ -161,42 +161,47 @@ public final class XiaoyuBowAdjust implements ModelLoadingPlugin {
     // ---------- 命令 ----------
 
     private static LiteralArgumentBuilder<FabricClientCommandSource> buildCommand() {
-        return ClientCommandManager.literal("xiaoyu").then(ClientCommandManager.literal("bowpos")
-                .executes(ctx -> {
-                    show();
-                    return 1;
-                })
-                .then(ClientCommandManager.literal("reset").executes(ctx -> {
-                    reset();
-                    return 1;
-                }))
-                .then(ClientCommandManager.literal("dump").executes(ctx -> {
-                    dump();
-                    return 1;
-                }))
-                .then(ClientCommandManager.literal("target")
-                        .then(ClientCommandManager.argument("which", StringArgumentType.word())
-                                .executes(ctx -> {
-                                    setTarget(StringArgumentType.getString(ctx, "which"));
-                                    return 1;
-                                })))
-                .then(axisCommand(false))                                        // bowpos <t|r|s> x y z
-                .then(ClientCommandManager.literal("add").then(axisCommand(true))));   // bowpos add <t|r|s> x y z
+        var root = ClientCommandManager.literal("xiaoyu").then(addAxisBranches(
+                ClientCommandManager.literal("bowpos")
+                        .executes(ctx -> {
+                            show();
+                            return 1;
+                        })
+                        .then(ClientCommandManager.literal("reset").executes(ctx -> {
+                            reset();
+                            return 1;
+                        }))
+                        .then(ClientCommandManager.literal("dump").executes(ctx -> {
+                            dump();
+                            return 1;
+                        }))
+                        .then(ClientCommandManager.literal("target")
+                                .then(ClientCommandManager.argument("which", StringArgumentType.word())
+                                        .executes(ctx -> {
+                                            setTarget(StringArgumentType.getString(ctx, "which"));
+                                            return 1;
+                                        }))),
+                false)
+                .then(addAxisBranches(ClientCommandManager.literal("add"), true)));
+        return root;
     }
 
-    /** 三轴参数子树 —— 绝对值与 {@code add} 增量共用一套，避免把同一棵树搭两遍。 */
-    private static ArgumentBuilder<FabricClientCommandSource, ?> axisCommand(boolean relative) {
-        return ClientCommandManager.argument("axis", StringArgumentType.word())
-                .then(ClientCommandManager.argument("x", DoubleArgumentType.doubleArg())
-                        .then(ClientCommandManager.argument("y", DoubleArgumentType.doubleArg())
-                                .then(ClientCommandManager.argument("z", DoubleArgumentType.doubleArg())
-                                        .executes(ctx -> {
-                                            apply(StringArgumentType.getString(ctx, "axis"),
-                                                    DoubleArgumentType.getDouble(ctx, "x"),
-                                                    DoubleArgumentType.getDouble(ctx, "y"),
-                                                    DoubleArgumentType.getDouble(ctx, "z"), relative);
-                                            return 1;
-                                        }))));
+    private static LiteralArgumentBuilder<FabricClientCommandSource> addAxisBranches(
+            LiteralArgumentBuilder<FabricClientCommandSource> builder, boolean relative) {
+        for (String axis : new String[]{"t", "r", "s"}) {
+            builder.then(ClientCommandManager.literal(axis)
+                    .then(ClientCommandManager.argument("x", DoubleArgumentType.doubleArg())
+                            .then(ClientCommandManager.argument("y", DoubleArgumentType.doubleArg())
+                                    .then(ClientCommandManager.argument("z", DoubleArgumentType.doubleArg())
+                                            .executes(ctx -> {
+                                                apply(axis,
+                                                        DoubleArgumentType.getDouble(ctx, "x"),
+                                                        DoubleArgumentType.getDouble(ctx, "y"),
+                                                        DoubleArgumentType.getDouble(ctx, "z"), relative);
+                                                return 1;
+                                            })))));
+        }
+        return builder;
     }
 
     /** axis: t/trans/平移、r/rot/旋转、s/scale/缩放；relative=true 表示增量。 */

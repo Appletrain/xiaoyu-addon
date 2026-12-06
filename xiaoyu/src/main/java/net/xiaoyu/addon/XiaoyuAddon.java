@@ -17,10 +17,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import net.xiaoyu.addon.role.action.JiuhuVoice;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
+import net.xiaoyu.addon.role.behavior.FalseRealmManager;
+import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 import net.xiaoyu.addon.role.behavior.Traitors;
 import net.xiaoyu.addon.role.catalog.HabitrainRoleProvider;
-import net.xiaoyu.addon.role.catalog.JiuhuRoles;
-import net.xiaoyu.addon.role.state.JiuhuRoleData;
 /**
  * xiaoyu 附属模组主入口（服务端 + 客户端共用）。
  *
@@ -78,11 +79,11 @@ public class XiaoyuAddon implements ModInitializer {
         //    需要已经构建好的 RoleSkill.Definition，所以技能定义必须在这一步先备好。
         AddonSkills.register();
 
-        // 4.5) 说明：角色的实际注册发生在 Core 的 onInitialize（晚于本方法），
-        //      入口见 src/main/resources/fabric.mod.json 的 "habitrain:role_extensions"。
-        //      注册完成后 AddonRoles.CHANGHONG_XIAN 才会被赋值。
+        // 4.5) 托管注册入口点在 Core 初始化时回调（实际可能早于或晚于本方法，取决于 Fabric 入口序）；
+        //      provider 阶段只做纯声明，全局引用绑定与 spawninfo 写入延后到提交验证通过后再执行。
 
-        // 5) 注册事件（毒箭击杀 / 黑灯阵亡破暗之光 / 对局结束清理 / 妖姬：免死 + 变形 + 点头像）
+        // 5) 注册事件与回合清理生命周期（服务器停机时重置跨局状态，绝不在大厅空跑清理）
+        net.xiaoyu.addon.role.behavior.AddonRoundCleanup.registerLifecycle();
         AddonEvents.register();
 
         // 5.1) 倒戈者名单：中途进服/重连的玩家补发一次（名单只在对局内非空）
@@ -100,18 +101,28 @@ public class XiaoyuAddon implements ModInitializer {
         // 5.7) 调度终端（2026-10-26）：保存回写 + /xiaoyu terminal 发放命令
         registerDispatchTerminal();
 
-        // 6) 服务器启动后再补一次 spawninfo（配置加载时机不确定，幂等，已成条目则跳过）
-        //    同时登记「附魔注册表来源」：商店条目与创造栏造「加强版长虹弓」时没有玩家上下文，
-        //    只能靠它拿 Holder（1.21 附魔是动态注册表）。
-        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            AddonSpawnInfoConfig.ensureEntry();
-            AddonItems.setRegistrySupplier(server::registryAccess);
+        // 6) 服务器启动阶段复核 Core 事务提交与 8 职业技能完整性，通过后再同步 spawninfo，
+        //    同时登记当前服务端实例供服务端侧查动态附魔注册表（与客户端来源分离，停服时清理）。
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> {
+            AddonRoles.verifyCommittedOrLogError("server_starting");
+            AddonItems.setActiveServer(server);
         });
+        ServerLifecycleEvents.SERVER_STARTED.register(server -> {
+            AddonRoles.verifyCommittedOrLogError("server_started");
+            AddonItems.setActiveServer(server);
+        });
+        ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            net.xiaoyu.addon.admin.DispatchTerminalAdmin.clearAll();
+            net.xiaoyu.addon.role.behavior.FalseRealmManager.clearAll();
+            net.xiaoyu.addon.role.catalog.AddonRoles.clearAll();
+            net.xiaoyu.addon.role.behavior.TaiyuanMechanics.clearAll(server);
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(AddonItems::clearActiveServer);
 
-        // ⚠️ 这里**不要**断言角色已注册：角色的托管注册发生在 Core 的 onInitialize
-        // （habitrain:role_extensions provider 回调），晚于本方法。当前职业总数里还看不到长虹仙。
-        LOGGER.info("[xiaoyu] ===== 初始化完成（角色待 Core 回调 provider 后托管注册），"
-                + "当前职业总数={} =====", io.wifi.starrailexpress.api.TMMRoles.ROLES.size());
+        // 若 Core 先于本方法完成 provider 提交，此刻直接完成引用绑定与自检；若尚未运行则在开服/客户端阶段自动补绑。
+        boolean readyNow = AddonRoles.bindCommittedRolesIfReady("mod_init");
+        LOGGER.info("[xiaoyu] ===== 初始化完成 (rolesCommitted={}, 当前职业总数={}) =====",
+                readyNow, io.wifi.starrailexpress.api.TMMRoles.ROLES.size());
     }
 
     /**
@@ -119,9 +130,11 @@ public class XiaoyuAddon implements ModInitializer {
      *
      * <p>为什么还要命令：物品只能从创造栏拿，普通服主开生存/管理员模式时手上没物品，
      * 命令是他们最顺手的发放方式（和官方 {@code /manageRolesUI} 的定位一致）。
-     * 命令自带 {@code requires(src -> src.hasPermission(2))}，OP 2 级以下连补全都看不到。
+     * 命令和终端共用管理员权限及 Core 菜单门禁。
      */
     private static void registerDispatchTerminal() {
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register(
+                (handler, server) -> net.xiaoyu.addon.admin.DispatchTerminalAdmin.closeFor(handler.player));
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
                 net.xiaoyu.addon.network.DispatchApplyC2S.ID, (payload, context) -> {
                     net.minecraft.server.level.ServerPlayer sender = context.player();
@@ -133,10 +146,8 @@ public class XiaoyuAddon implements ModInitializer {
         net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registry, env) ->
                 dispatcher.register(net.minecraft.commands.Commands.literal("xiaoyu")
                         .then(net.minecraft.commands.Commands.literal("terminal")
-                                // 与控制台同源：核心的门禁只拦「专用服 + 已启用 + 不在名单」的玩家，
-                                // 控制台发出（getPlayer()==null）永远放行，免得服主自己被锁在外面。
-                                .requires(source -> source.getPlayer() == null
-                                        || net.xiaoyu.addon.admin.DispatchTerminalAdmin
+                                .requires(source -> source.getPlayer() != null
+                                        && net.xiaoyu.addon.admin.DispatchTerminalAdmin
                                                 .isUnlocked(source.getPlayer()))
                                 .executes(context -> {
                                     net.minecraft.server.level.ServerPlayer player = context.getSource()
@@ -170,7 +181,7 @@ public class XiaoyuAddon implements ModInitializer {
                                 }))
                         // 酒狐变声：1~5 级（只调音高，音频处理由官方的 SVC 插件完成）
                         .then(jiuhuVoiceCommand())
-                        // 刷新概率诊断：把内存/磁盘/旁路/本局 ROLE_MAX 一次打出来，省得再靠猜
+                        // 刷新概率诊断：/xiaoyu spawn reload | /xiaoyu spawn <角色>
                         .then(net.xiaoyu.addon.admin.SpawnDiagCommand.build())));
     }
 
@@ -183,6 +194,7 @@ public class XiaoyuAddon implements ModInitializer {
     private static com.mojang.brigadier.builder.LiteralArgumentBuilder<net.minecraft.commands.CommandSourceStack> jiuhuVoiceCommand() {
         return net.minecraft.commands.Commands.literal("jiuhu")
                 .then(net.minecraft.commands.Commands.literal("voice")
+                        .requires(source -> source.hasPermission(2))
                         .then(net.minecraft.commands.Commands
                                 .argument("level",
                                         com.mojang.brigadier.arguments.IntegerArgumentType.integer(
@@ -193,22 +205,14 @@ public class XiaoyuAddon implements ModInitializer {
                                             "level");
                                     net.minecraft.server.level.ServerPlayer player = context.getSource()
                                             .getPlayerOrException();
-                                    net.xiaoyu.addon.role.state.JiuhuRoleData data = net.xiaoyu.addon.role.catalog.JiuhuRoles
-                                            .data(player);
-                                    if (data != null) {
-                                        data.setVoiceLevel(level);
-                                        // 命令是调试/试听入口：顺手解锁，否则 tick 会把效果清掉
-                                        data.setVoiceUnlocked(true);
-                                        data.sync();
-                                    }
-                                    net.xiaoyu.addon.role.action.JiuhuVoice.apply(player, level);
+                                    net.xiaoyu.addon.role.action.JiuhuVoice.startPreview(player, level);
                                     context.getSource().sendSuccess(
                                             () -> net.minecraft.network.chat.Component.literal(
-                                                    "酒狐变声：等级 " + level + "（倍率 "
+                                                    "酒狐变声试听：等级 " + level + "（倍率 "
                                                             + String.format("%.2f",
                                                                     net.xiaoyu.addon.role.action.JiuhuVoice
                                                                             .ratioFor(level))
-                                                            + "）已对你生效；听的人要装语音聊天才听得出来"),
+                                                            + "）已仅作为预览生效，未解锁或修改本局变声器进度；听的人要装语音聊天才听得出来"),
                                             false);
                                     return 1;
                                 }))
@@ -216,15 +220,9 @@ public class XiaoyuAddon implements ModInitializer {
                                 .executes(context -> {
                                     net.minecraft.server.level.ServerPlayer player = context.getSource()
                                             .getPlayerOrException();
-                                    net.xiaoyu.addon.role.state.JiuhuRoleData data = net.xiaoyu.addon.role.catalog.JiuhuRoles
-                                            .data(player);
-                                    if (data != null) {
-                                        data.setVoiceLevel(0);
-                                        data.sync();
-                                    }
-                                    net.xiaoyu.addon.role.action.JiuhuVoice.clear(player);
+                                    net.xiaoyu.addon.role.action.JiuhuVoice.stopPreview(player);
                                     context.getSource().sendSuccess(
-                                            () -> net.minecraft.network.chat.Component.literal("已清除你身上的变声效果"),
+                                            () -> net.minecraft.network.chat.Component.literal("已关闭酒狐变声预览效果"),
                                             false);
                                     return 1;
                                 })));

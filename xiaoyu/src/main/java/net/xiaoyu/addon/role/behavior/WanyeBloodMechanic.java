@@ -222,15 +222,9 @@ public final class WanyeBloodMechanic {
                 : body.level().getServer().getPlayerList().getPlayer(body.getPlayerUuid());
         // 必须「本局真的死过」：中途观战加入 / 被附身（POSSESSING 也是 SPECTATOR）/
         // 上一局遗留的尸体，都不在这张表里，一律拒绝
-        if (dead == null || !dead.isSpectator() || !DIED_THIS_ROUND.contains(dead.getUUID())) {
+        if (dead == null || !dead.isSpectator() || !DIED_THIS_ROUND.contains(dead.getUUID())
+                || data.hasBloodTarget(dead.getUUID()) || Traitors.isTraitor(dead.getUUID())) {
             caster.displayClientMessage(Component.translatable("message.xiaoyu.huang.blood_invalid")
-                    .withStyle(ChatFormatting.RED), true);
-            return false;
-        }
-        if (data.hasBloodTarget(dead.getUUID())) {
-            // 2026-12-03 用户定案：同一名玩家整局只能被拉起一次（他再死也拉不动），
-            // 但「一局最多拉起两人」的总上限不变。提示打在物品栏上方。
-            caster.displayClientMessage(Component.translatable("message.xiaoyu.huang.blood_already")
                     .withStyle(ChatFormatting.RED), true);
             return false;
         }

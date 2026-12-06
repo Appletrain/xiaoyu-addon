@@ -11,7 +11,7 @@ import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.entity.AddonEntities;
 import net.xiaoyu.addon.item.AddonItems;
 
-import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
+import net.xiaoyu.addon.role.catalog.AddonRoles;
 /**
  * xiaoyu 附属模组客户端入口。
  *
@@ -33,6 +33,7 @@ public class XiaoyuAddonClient implements ClientModInitializer {
 
     private static final ResourceLocation PULLING = ResourceLocation.withDefaultNamespace("pulling");
     private static final ResourceLocation PULL = ResourceLocation.withDefaultNamespace("pull");
+    private static net.minecraft.client.multiplayer.ClientLevel lastClientLevel;
 
     @Override
     public void onInitializeClient() {
@@ -56,12 +57,23 @@ public class XiaoyuAddonClient implements ClientModInitializer {
         // 酒狐：winefox 模型（GeckoLib 4）。玩家模型由 JiuhuFoxRenderMixin 换成这只狐狸
         EntityRendererRegistry.register(AddonEntities.JIUHU_FOX, JiuhuFoxRenderer::new);
 
-        // 酒狐：每 tick 记录「本层有没有酒狐」，给眼高那个全局热方法做早退（2026-11-30 优化）
+        // 切换世界/切维度及每 tick 检测：先清掉旧 ClientLevel 缓存的假实体，再更新酒狐在场标记
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK
-                .register(JiuhuFoxRenderSupport::tickPresence);
-        // 酒狐：断线清空假实体（否则换世界时它们一直攥着旧的 ClientLevel，是个小泄漏）
+                .register(client -> {
+                    if (client.level != lastClientLevel) {
+                        lastClientLevel = client.level;
+                        AnimalDisguiseRenderer.clearAll();
+                        JiuhuFoxRenderSupport.clearAll();
+                    }
+                    JiuhuFoxRenderSupport.tickPresence(client);
+                });
+        // 断线时清理酒狐与妖姬变形的客户端假实体/映射（避免换世界或重连时残留）
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
-                (handler, client) -> JiuhuFoxRenderSupport.clearAll());
+                (handler, client) -> {
+                    lastClientLevel = null;
+                    JiuhuFoxRenderSupport.clearAll();
+                    AnimalDisguiseRenderer.clearAll();
+                });
 
         // 酒狐：五子棋棋盘（单方块 + 3×3 桌面，先手画四边形，GeckoLib 第四阶段）
         net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry.register(
@@ -111,15 +123,21 @@ public class XiaoyuAddonClient implements ClientModInitializer {
         // 附身期间的自有按键：E 选人面板（旁观打不开背包）、G 主动脱离（旁观不走技能链）
         TaiyuanControlKeys.register();
 
-        // 客户端启动后也补一次 spawninfo（玩家看到的 config/starrailexpress-spawninfo.json 就在客户端这边）
+        // 客户端在公共阶段之后执行，若 Core 延后提交则在此补绑；并在 CLIENT_STARTED 做最终冒烟校验与 spawninfo 同步。
+        net.xiaoyu.addon.role.catalog.AddonRoles.bindCommittedRolesIfReady("client_init");
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STARTED
                 .register(client -> {
-                    net.xiaoyu.addon.role.config.AddonSpawnInfoConfig.ensureEntry();
-                    // 创造栏也要能造出带附魔的「加强版长虹弓」：注册表来源延迟到「打开创造栏那一刻」再读，
-                    // 因为 CLIENT_STARTED 时还没有世界/连接（纯客户端连别人服务器时只有这条路径可用）。
-                    net.xiaoyu.addon.item.AddonItems.setRegistrySupplier(() -> {
-                        net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
-                        return level == null ? null : level.registryAccess();
+                    net.xiaoyu.addon.role.catalog.AddonRoles.verifyCommittedOrLogError("client_started");
+                    // 客户端侧（商店展示等无显式上下文的场景）独立登记客户端注册表来源，
+                    // 与单人内置服务端的 ACTIVE_SERVER 严格隔离，避免拿到服务端 Enchantment Holder 导致发包编码崩溃。
+                    net.xiaoyu.addon.item.AddonItems.setClientRegistrySupplier(() -> {
+                        Minecraft mc = Minecraft.getInstance();
+                        net.minecraft.client.multiplayer.ClientLevel level = mc.level;
+                        if (level != null) {
+                            return level.registryAccess();
+                        }
+                        net.minecraft.client.multiplayer.ClientPacketListener connection = mc.getConnection();
+                        return connection == null ? null : connection.registryAccess();
                     });
                 });
 

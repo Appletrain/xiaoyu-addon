@@ -33,7 +33,10 @@ public class JiuhuCakeItem extends Item {
             return InteractionResultHolder.success(stack);
         }
         if (player instanceof ServerPlayer serverPlayer) {
-            JiuhuMechanics.transformIntoFox(serverPlayer);
+            boolean transformed = JiuhuMechanics.transformIntoFox(serverPlayer);
+            if (!transformed) {
+                return InteractionResultHolder.fail(stack);
+            }
             if (!serverPlayer.getAbilities().instabuild) {
                 stack.shrink(1);
             }

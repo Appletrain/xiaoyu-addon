@@ -48,3 +48,7 @@ jiuhu-model/__pycache__/
 # ---- Python 缓存 ----
 __pycache__/
 *.pyc
+
+# 大神交接/临时打包（770 MB，别进仓库）
+*.tar.xz
+*.tar.gz

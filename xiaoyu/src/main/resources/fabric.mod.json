@@ -27,8 +27,8 @@
     "minecraft": "${minecraft_version}",
     "fabricloader": ">=0.18.2",
     "fabric-api": "*",
-    "starrailexpress": "~4.3.0",
-    "habitrain_core": ">=2.0.39",
+    "starrailexpress": ">=5.0.0",
+    "habitrain_core": ">=2.1.0",
     "wathe": "*",
     "cloth-config": "*",
     "geckolib": ">=4.9.2"
@@ -39,10 +39,6 @@
     },
     {
       "config": "xiaoyu.client.mixins.json",
-      "environment": "client"
-    },
-    {
-      "config": "xiaoyu.client.optional.mixins.json",
       "environment": "client"
     }
   ]

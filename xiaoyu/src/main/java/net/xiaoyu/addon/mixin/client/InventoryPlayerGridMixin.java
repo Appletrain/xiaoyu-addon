@@ -58,8 +58,7 @@ import net.xiaoyu.addon.role.state.JiuhuRoleData;
  * 服务端在收到 {@code YaqiTransformC2SPacket} 时仍会**重新校验**身份。
  */
 @Mixin(LimitedInventoryScreen.class)
-public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<InventoryMenu>
-        implements PlayerPaginationHelper.ScreenWithChildren {
+public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<InventoryMenu> {
 
     /** 分页文案（官方语言键，与变形者一致）。 */
     @Unique
@@ -187,7 +186,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
     @Unique
     private Button xiaoyu$createHeadWidget(int x, int y, PlayerInfo info, int index) {
         YaqiPlayerHeadWidget widget = new YaqiPlayerHeadWidget(x, y, info);
-        addDrawableChild(widget);
+        super.addRenderableWidget(widget);
         return widget;
     }
 
@@ -210,7 +209,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
     private void xiaoyu$addPlayerHeads(CallbackInfo ci) {
         // 重开界面时先清掉上一批（官方助手自己记着它创建过的控件）
         if (xiaoyu$pagination != null) {
-            xiaoyu$pagination.clearManagedWidgets(this);
+            xiaoyu$pagination.clearManagedWidgets((PlayerPaginationHelper.ScreenWithChildren) (Object) this);
         }
         xiaoyu$taiyuanHeads().clear();
         xiaoyu$jiuhuHeads().clear();
@@ -243,7 +242,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
 
         PlayerPaginationHelper<PlayerInfo> helper = xiaoyu$pagination();
         helper.setPlayerEntries(candidates);
-        helper.addPageWidgets(this);
+        helper.addPageWidgets((LimitedInventoryScreen) (Object) this);
 
         // 记下是否会出现分页按钮 —— 提示文字要据此避让（按钮固定在 gridY+40..+60）
         xiaoyu$hasPagination = candidates.size() > XIAOYU_PLAYERS_PER_PAGE;
@@ -392,24 +391,5 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
 
         graphics.drawString(this.font, hint, (this.width - textWidth) / 2,
                 y, Color.getHSBColor(0.75f, 0.45f, 0.85f).getRGB(), true);
-    }
-
-    // ---------- PlayerPaginationHelper.ScreenWithChildren ----------
-    // vanilla 的 addDrawableChild/removeDrawableChild/clearWidgets 是 protected，
-    // 官方助手只能通过这个接口调用它们。名字必须与接口一致，不能加 xiaoyu$ 前缀。
-
-    @Override
-    public void addDrawableChild(Button button) {
-        super.addRenderableWidget(button);
-    }
-
-    @Override
-    public void removeDrawableChild(Button button) {
-        super.removeWidget(button);
-    }
-
-    @Override
-    public void clearChildren() {
-        super.clearWidgets();
     }
 }

@@ -1,5 +1,11 @@
 package net.xiaoyu.addon.role.behavior;
 
+import com.habitrain.core.api.EffectOwnershipApi;
+import com.habitrain.core.api.MatchRestStateApi;
+import com.habitrain.core.api.role.v2.RoleChangeApi;
+import com.habitrain.core.api.role.v2.RoleChangeCause;
+import com.habitrain.core.api.role.v2.RoleChangeResult;
+import com.habitrain.core.api.role.v2.RoleKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -8,6 +14,7 @@ import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -46,6 +53,9 @@ import net.xiaoyu.addon.role.state.TaiyuanRoleData;
  * </ul>
  */
 public final class TaiyuanMechanics {
+
+    /** 保护太渊与游魂双边宿主占用表的共享锁，确保抢占与释放原子一致。 */
+    static final Object HOST_LOCK = new Object();
 
     /** 宿主 → 附身的太渊（用于「宿主受击时替抗」的反向查找）。 */
     private static final Map<UUID, UUID> POSSESSED_BY = new ConcurrentHashMap<>();
@@ -134,7 +144,15 @@ public final class TaiyuanMechanics {
      * @return 是否成功
      */
     public static boolean possess(ServerPlayer player, ServerPlayer host, TaiyuanRoleData data) {
-        if (player == null || host == null || player == host) {
+        if (player == null || host == null || player == host || data == null) {
+            return false;
+        }
+        if (AddonRoundCleanup.roundId(player.serverLevel()) == null
+                || !GameUtils.isGameRunning(player.level())
+                || MatchRestStateApi.isResting(player)
+                || host.level() != player.level()
+                || !GameUtils.isPlayerAliveAndSurvival(host)
+                || MatchRestStateApi.isResting(host)) {
             return false;
         }
         // 用户 2026-10-21：**疯魔状态下禁止附身**
@@ -144,18 +162,30 @@ public final class TaiyuanMechanics {
             return false;
         }
         // 疯魔结束后还有 **10 秒附身冷却**（用户 2026-10-21）
-        if (data != null && data.getPossessCooldownTicks() > 0) {
+        if (data.getPossessCooldownTicks() > 0) {
             player.displayClientMessage(Component.translatable(
                     "message.xiaoyu.taiyuan.possess_cd",
                     Math.max(1, (data.getPossessCooldownTicks() + 19) / 20)), true);
             return false;
         }
-        // 释放上一个宿主的登记
-        releasePossessionMap(data);
+        // 释放上一个宿主的登记并原子登记新宿主（太渊 / 游魂统一互斥，绝不静默覆盖或抢占）
+        synchronized (HOST_LOCK) {
+            releasePossessionMap(player, data);
+            if (isHostOccupied(host.getUUID(), player.getUUID())) {
+                player.displayClientMessage(
+                        Component.translatable("message.xiaoyu.taiyuan.host_occupied"), true);
+                return false;
+            }
+            UUID prior = POSSESSED_BY.putIfAbsent(host.getUUID(), player.getUUID());
+            if (prior != null && !prior.equals(player.getUUID())) {
+                player.displayClientMessage(
+                        Component.translatable("message.xiaoyu.taiyuan.host_occupied"), true);
+                return false;
+            }
+        }
 
         data.setPossessTarget(host.getUUID());
         data.setState(TaiyuanRoleData.State.POSSESSING, 0);
-        POSSESSED_BY.put(host.getUUID(), player.getUUID());
         // 宿主附身期间禁止打字聊天（退出时由 reconcileHostChat 摘掉）
         muteHost(host);
 
@@ -164,25 +194,17 @@ public final class TaiyuanMechanics {
         // 与「游魂附身」完全相同的身体处理（隐身 + 无敌 + 无碰撞 + 锁移动 + 相机锁定）
         applyHeldBody(player, host, 20 * 120, false);
         // 伪旁观第二层：缩小体型（阿蒙同款，SCALE × 0.45），命中箱跟着变小，刀枪更难选中本体。
-        // 第一层 = UntargetableWhileHeldMixin 的 isPickable=false；第三层 = 服务端交互/攻击守卫。
         shrinkForPossession(player);
-        // 2026-10-23 用户定稿：附身改为**真旁观**（无实体）——
-        // 不能被选中、伤害在实体层就被拒、不捡东西、不被 AI/其它模组按"最近玩家"选中。
-        // 官方「旁观 = 死亡」的判定由 PossessingAliveCheckMixin 补回；里世界保持 ADVENTURE 不变。
         SPECTATOR_GRANTED.add(player.getUUID());
         player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
-        // 旁观者可能已被拉进 hidden 的「死亡玩家」语音组：进组后语音只发给组内，
-        // 宿主就听不到他了。附身瞬间主动退回默认（距离语音）。
         net.xiaoyu.addon.compat.VoiceGroupCompat.leaveGroup(player);
 
-        // 附身期间：禁用物品使用（免得拿枪乱打），但**不禁技能**（要按 G 脱离）。
-        // 用具由客户端 BlockedActionMixin + 服务端 UseItemCallback 两道拦，不影响开背包/开门。
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
+        // 附身期间仅释放由本系统自身施加过的禁技能/禁物品标记
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
         data.sync();
 
-        // 用户 2026-10-23：**附身成功不发任何提示**（聊天栏/行动栏都不发）——
-        // 安静附身才不会被旁边的人从聊天记录或提示里察觉。状态由 HUD 自己显示。
+        // 用户 2026-10-23：**附身成功不发任何提示**（聊天栏/行动栏都不发）
         XiaoyuAddon.LOGGER.info("[太渊上卿] 附身: {} -> {}", player.getName().getString(),
                 host.getName().getString());
         return true;
@@ -203,25 +225,65 @@ public final class TaiyuanMechanics {
      */
     private static void applyHeldBody(ServerPlayer player, net.minecraft.world.entity.Entity target,
             int ticks, boolean lockMovement) {
+        AddonRoundCleanup.markBodyFlagsOwned(player);
+        AddonRoundCleanup.markCameraOwned(player);
         player.setInvisible(true);
         player.setInvulnerable(true);
         player.noPhysics = true;
         player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY,
                 ticks, 0, false, false, false));
+        EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
         player.addEffect(new MobEffectInstance(net.xiaoyu.addon.XiaoyuEffects.HIDDEN,
                 ticks, 0, false, false, false));
         // 用户 2026-10-21：**只有附身尸体时才禁用移动**，附身活人可以自由走动
         if (lockMovement) {
             player.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED,
                     ticks, 0, false, false, false));
+            EffectOwnershipApi.claim(player, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
         }
         player.connection.send(new ClientboundSetCameraPacket(target));
     }
+    /**
+     * 校验「当前状态」与「客户端请求动作」是否匹配（严格按状态门禁，防连按误取消刚进入的里世界）。
+     *
+     * @return 允许执行的动作；状态不匹配或动作无效时返回 {@code null}
+     */
+    public static net.xiaoyu.addon.network.TaiyuanDetachC2S.Action resolveDetachAction(
+            TaiyuanRoleData.State state,
+            net.xiaoyu.addon.network.TaiyuanDetachC2S.Action action) {
+        if (state == null || action == null) {
+            return null;
+        }
+        return switch (action) {
+            case DETACH_TO_REALM -> state == TaiyuanRoleData.State.POSSESSING ? action : null;
+            case EXIT_REALM -> state == TaiyuanRoleData.State.REALM ? action : null;
+        };
+    }
+
+    /** 服务端权威处理 {@link net.xiaoyu.addon.network.TaiyuanDetachC2S}。 */
+    public static boolean handleDetachRequest(ServerPlayer player, TaiyuanRoleData data,
+            net.xiaoyu.addon.network.TaiyuanDetachC2S.Action action) {
+        if (player == null || data == null) {
+            return false;
+        }
+        net.xiaoyu.addon.network.TaiyuanDetachC2S.Action allowed =
+                resolveDetachAction(data.getState(), action);
+        if (allowed == null) {
+            return false;
+        }
+        if (allowed == net.xiaoyu.addon.network.TaiyuanDetachC2S.Action.DETACH_TO_REALM) {
+            detachToRealm(player, data);
+            return true;
+        }
+        endRealm(player, data);
+        return true;
+    }
+
     /** 从附身状态脱离，进入里世界（主动 G / 宿主死亡 / 角色被换都走这里）。 */
     public static void detachToRealm(ServerPlayer player, TaiyuanRoleData data) {
         // 先记住宿主（下面会清空 possessTarget）
         ServerPlayer host = resolvePlayer(player.serverLevel(), data.getPossessTarget());
-        releasePossessionMap(data);
+        releasePossessionMap(player, data);
         data.setPossessTarget(null);
 
         restoreBody(player);
@@ -231,6 +293,7 @@ public final class TaiyuanMechanics {
             player.teleportTo(host.serverLevel(), host.getX(), host.getY(), host.getZ(),
                     host.getYRot(), host.getXRot());
         }
+        AddonRoundCleanup.markBodyFlagsOwned(player);
         player.setInvisible(true);
 
         data.setState(TaiyuanRoleData.State.REALM, TaiyuanRoleData.REALM_TICKS);
@@ -253,14 +316,13 @@ public final class TaiyuanMechanics {
      */
     public static void endRealm(ServerPlayer player, TaiyuanRoleData data) {
         data.setState(TaiyuanRoleData.State.NORMAL, 0);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN);
         clearRealmLook(player);                    // 去掉隐身
         // 用户 2026-10-21：**里世界结束后附身冷却 30 秒**
         data.setPossessCooldownTicks(Math.max(data.getPossessCooldownTicks(), 15 * 20));
-        // 用户 2026-10-24：**取消里世界结束后的技能冷却**。
-        // 疯魔（大招）只由能量（300）决定能不能放，不再额外加 CD。
         data.setSkillCooldownTicks(0);
         player.displayClientMessage(Component.translatable("message.xiaoyu.taiyuan.realm_end"), true);
         player.displayClientMessage(
@@ -270,8 +332,7 @@ public final class TaiyuanMechanics {
 
     /** 解除附身时的「隐身骑乘」附加状态（无敌 / 无碰撞 / 禁物品 / 相机 / 体型）。 */
     private static void restoreBody(ServerPlayer player) {
-        player.setInvulnerable(false);
-        player.noPhysics = false;
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
         // 体型还原（阿蒙同款）：附身时缩到 45%，这里按备份还原，不动别的模组设过的值
         restorePossessionScale(player);
         // 只还原「我们自己切过去的」旁观；真死亡留下的 SPECTATOR 不能碰（否则等于复活）
@@ -281,12 +342,11 @@ public final class TaiyuanMechanics {
         } else {
             SPECTATOR_GRANTED.remove(player.getUUID());
         }
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.MOVE_BANED);            // 游魂附身的"不能动"要解除
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);   // 别把里世界滤镜/隐藏手持带出状态
-        // 注意：INVISIBILITY 不在这里清 —— 里世界/游魂紧接着会重新加上；
-        // 清理由 cleanup() 与 clearRealmLook() 负责。
-        player.connection.send(new ClientboundSetCameraPacket(player));
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN);
+        AddonRoundCleanup.releaseOwnedCamera(player);
     }
 
     /** 附身时缩小体型（阿蒙同款）：只乘一次 0.45，先备份原值。 */
@@ -337,14 +397,21 @@ public final class TaiyuanMechanics {
         HOST_CHAT_MUTED.add(host.getUUID());
         host.addEffect(new MobEffectInstance(ModEffects.CHAT_BAN,
                 Integer.MAX_VALUE, 0, false, false, false));
+        EffectOwnershipApi.claim(host, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN);
+    }
+
+    /** 立刻解除由太渊/游魂施加在宿主身上的禁言，不误伤其他系统（如鹈鹕）的禁言效果。 */
+    public static void releaseHostMute(ServerPlayer host) {
+        if (host == null) {
+            return;
+        }
+        HOST_CHAT_MUTED.remove(host.getUUID());
+        EffectOwnershipApi.releaseAndRemoveIfOwned(host, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(host, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_YOUHUN);
     }
 
     /**
      * 每 tick 校准「宿主禁言」：该禁的补上，已经不该禁的摘掉。
-     *
-     * <p>为什么用校准而不是在每个退出路径里手写：退出附身有六七条路径（脱离 / 转游魂 /
-     * 真死 / 换职业 / 对局结束 / 宿主死亡 / 切换宿主），漏一条就会留下永久禁言。
-     * 这里只认两张表：{@code POSSESSED_BY}（太渊）和游魂的 HOLDING_BY。
      */
     public static void reconcileHostChat(net.minecraft.server.MinecraftServer server) {
         if (server == null) {
@@ -354,11 +421,14 @@ public final class TaiyuanMechanics {
             boolean shouldMute = POSSESSED_BY.containsKey(player.getUUID())
                     || YouhunMechanics.isHeldHost(player);
             if (shouldMute) {
-                if (!player.hasEffect(ModEffects.CHAT_BAN)) {
+                if (!player.hasEffect(ModEffects.CHAT_BAN)
+                        || !EffectOwnershipApi.isClaimedBy(
+                                player.getUUID(), ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN)) {
                     muteHost(player);
                 }
             } else if (HOST_CHAT_MUTED.remove(player.getUUID())) {
-                player.removeEffect(ModEffects.CHAT_BAN);
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        player, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN);
             }
         }
     }
@@ -413,6 +483,7 @@ public final class TaiyuanMechanics {
             TaiyuanRoleData data = TaiyuanRoles.data(player);
             boolean dirty = hasRoundLeftovers(player)
                     || SPECTATOR_GRANTED.contains(player.getUUID())
+                    || SCALE_BACKUP.containsKey(player.getUUID())
                     // RoleData 还停在非 NORMAL 也算脏：他可能刚被判死转旁观，身上已经没有效果，
                     // 但相机还被挂在别人身上 / 状态机没复位。
                     || (data != null && data.getState() != TaiyuanRoleData.State.NORMAL);
@@ -422,7 +493,7 @@ public final class TaiyuanMechanics {
             //    被 Core 清掉了，旧的写法 `if (!taiyuan) continue;` 会让 POSSESSING 状态
             //    永远留在 NBT 里，下一局一进来就是"附身中"。
             if (data != null) {
-                releasePossessionMap(data);
+                releasePossessionMap(player, data);
                 boolean touched = data.getPossessTarget() != null;
                 data.setPossessTarget(null);
                 if (data.getState() != TaiyuanRoleData.State.NORMAL) {
@@ -430,7 +501,6 @@ public final class TaiyuanMechanics {
                     touched = true;
                     dirty = true;
                 }
-                // 只在真的改过东西时 sync，否则每分钟会给全场刷一堆无意义的数据包
                 if (touched) {
                     data.sync();
                 }
@@ -439,19 +509,16 @@ public final class TaiyuanMechanics {
             if (!dirty) {
                 continue;
             }
-            // ② 体态 / 相机 / 无碰撞 / 缩小体型 —— 统一还原（幂等，没附身时也不会做坏事）
+            // ② 体态 / 相机 / 无碰撞 / 缩小体型 —— 统一按所有权还原
             restoreBody(player);
-            player.setInvisible(false);
-            // ③ 本模组挂过的所有效果一次摘干净（隐身/游魂/附身/禁移/禁言/里世界三件套）
+            restorePossessionScale(player);
+            // ③ 本模组挂过的所有效果按 EffectOwnershipApi 所有权一次摘干净
             clearRoundEffects(player);
-            // ④ 游魂的 HOLD / WRAITH 残留（旧版整段漏掉：游魂不满足 `taiyuan`，
-            //    于是对局结束时 HOLDING_BY 还在 ⇒ 语音伙伴关系不解绑，用户实测"还能互相听到"）
+            // ④ 游魂的 HOLD / WRAITH 残留
             YouhunMechanics.clear(player);
             XiaoyuAddon.LOGGER.info("[太渊上卿] 对局结束兜底清理: {}", player.getName().getString());
         }
-        // ⑤ 静态表全清 —— 这是语音串线的真正根因：POSSESSED_BY / HOLDING_BY 是 static，
-        //    对局结束玩家实体还在，旧代码只清"角色还在"的那几个人，已经换职业/转旁观/
-        //    刚脱离的那一对就会把 entry 留着，下一 tick 语音判定继续认为两人是配对关系。
+        // ⑤ 静态表全清
         POSSESSED_BY.clear();
         HOST_CHAT_MUTED.clear();
         POSSESS_TICK_STAMP.clear();
@@ -460,7 +527,24 @@ public final class TaiyuanMechanics {
         REAL_DEATH.clear();
         PSYCHO_LAST.clear();
         SPECTATOR_GRANTED.clear();
+        SCALE_BACKUP.clear();
         YouhunMechanics.clearRoundState();
+    }
+
+    /** 对局结束与停服的统一清场入口。 */
+    public static void clearAll(MinecraftServer server) {
+        cleanupForRoundEnd(server);
+        if (server == null) {
+            POSSESSED_BY.clear();
+            HOST_CHAT_MUTED.clear();
+            POSSESS_TICK_STAMP.clear();
+            ROLE_TICK_STAMP.clear();
+            GHOST_TARGET_CACHE.clear();
+            REAL_DEATH.clear();
+            PSYCHO_LAST.clear();
+            SPECTATOR_GRANTED.clear();
+            SCALE_BACKUP.clear();
+        }
     }
 
     /**
@@ -469,14 +553,15 @@ public final class TaiyuanMechanics {
      * <p>只用来决定要不要跑清理，宁可多判一点（清一次是幂等的），也不要漏。
      */
     private static boolean hasRoundLeftovers(ServerPlayer player) {
+        UUID id = player.getUUID();
         if (player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN)
                 || player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH)
                 || player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.HELD)
-                || player.hasEffect(ModEffects.MOVE_BANED)
-                || player.hasEffect(ModEffects.NOSTALGIST_BACKWORLD)
-                || HOST_CHAT_MUTED.contains(player.getUUID())
-                || POSSESSED_BY.containsValue(player.getUUID())
-                || POSSESSED_BY.containsKey(player.getUUID())) {
+                || EffectOwnershipApi.isClaimedBy(id, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_TAIYUAN)
+                || EffectOwnershipApi.isClaimedBy(id, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN)
+                || HOST_CHAT_MUTED.contains(id)
+                || POSSESSED_BY.containsValue(id)
+                || POSSESSED_BY.containsKey(id)) {
             return true;
         }
         return YouhunMechanics.hasRoundState(player);
@@ -492,53 +577,37 @@ public final class TaiyuanMechanics {
         player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
         player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH);
         player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HELD);
-        player.removeEffect(ModEffects.MOVE_BANED);
-        player.removeEffect(ModEffects.CHAT_BAN);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);
-        player.removeEffect(MobEffects.INVISIBILITY);
-        player.removeEffect(MobEffects.MOVEMENT_SPEED);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_TAIYUAN);
     }
 
-    /**
-     * 强制阵亡后的清理（{@code forceKillPlayer} / 外部插件绕过取消的情况）。
-     *
-     * <p>为什么单独一条：`realDeath` 走的是我们自己的流程，会先 cleanup；但
-     * {@code GameUtils.forceKillPlayer} 会无视 `AllowPlayerDeath*` 的 false 直接判死，
-     * 于是这些残留会跟着"尸体"一起留着：
-     * <ul>
-     * <li>{@code POSSESSED_BY} 还指着宿主 ⇒ 宿主之后被杀时，一个已经是旁观者的太渊
-     *     还会被叫去替抗 / 进里世界；</li>
-     * <li>相机还锁在宿主身上 ⇒ 死后视角跟着宿主跑；</li>
-     * <li>体型还是 0.45、无敌/无碰撞还开着。</li>
-     * </ul>
-     *
-     * <p>⚠️ 这里**不能**调 {@code restoreBody()}：它会把 SPECTATOR 改回 ADVENTURE，
-     * 等于把死人复活。所以只清附身残留、不动游戏模式。
-     */
     public static void cleanupAfterDeath(ServerPlayer player) {
         if (player == null) {
             return;
         }
         TaiyuanRoleData data = TaiyuanRoles.data(player);
         if (data != null) {
-            releasePossessionMap(data);
+            releasePossessionMap(player, data);
             data.setPossessTarget(null);
             data.setState(TaiyuanRoleData.State.NORMAL, 0);
             data.sync();
+        } else {
+            UUID self = player.getUUID();
+            POSSESSED_BY.entrySet().removeIf(e -> self.equals(e.getValue()));
         }
         restorePossessionScale(player);
         // 人已经死了：白名单要摘掉，避免后续任何清理路径把旁观还原成 ADVENTURE（= 复活）
         SPECTATOR_GRANTED.remove(player.getUUID());
-        player.setInvulnerable(false);
-        player.noPhysics = false;
-        player.setInvisible(false);
-        player.removeEffect(MobEffects.INVISIBILITY);
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
         player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
-        if (player.connection != null) {
-            player.connection.send(new ClientboundSetCameraPacket(player));
-        }
+        AddonRoundCleanup.releaseOwnedCamera(player);
         XiaoyuAddon.LOGGER.info("[太渊上卿] 阵亡后清理附身残留: {}",
                 player.getName().getString());
     }
@@ -546,9 +615,10 @@ public final class TaiyuanMechanics {
     /** 里世界 / 后遗结束，恢复正常。 */
     public static void endRealmLock(ServerPlayer player, TaiyuanRoleData data) {
         data.setState(TaiyuanRoleData.State.NORMAL, 0);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                player, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN);
         clearRealmLook(player);
         player.displayClientMessage(Component.translatable("message.xiaoyu.taiyuan.realm_end"), true);
         data.sync();
@@ -590,36 +660,65 @@ public final class TaiyuanMechanics {
      */
     private static void applyRealmBans(ServerPlayer player, boolean inRealm) {
         int ticks = Integer.MAX_VALUE;
+        AddonRoundCleanup.markBodyFlagsOwned(player);
         player.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED, ticks, 0, false, false, false));
+        EffectOwnershipApi.claim(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
         if (inRealm) {
-            // 官方「里世界」三件套（照抄归途旅人 ReturnTravelerPlayerComponent:586-592）：
-            //   USED_BANED          —— 禁攻击/丢弃/使用道具
-            //   NOSTALGIST_BACKWORLD —— MobEffectKeyMixin 对 keyUse 的特例：**准星对着方块时放行**
-            //                           ⇒ 门/箱子能开；同时隐藏手持物品 + 灰白滤镜
             player.addEffect(new MobEffectInstance(ModEffects.USED_BANED,
                     ticks, 0, false, false, false));
+            EffectOwnershipApi.claim(player, ModEffects.USED_BANED, AddonRoundCleanup.OWNER_TAIYUAN);
             player.addEffect(new MobEffectInstance(ModEffects.NOSTALGIST_BACKWORLD,
                     ticks, 0, false, false, false));
+            EffectOwnershipApi.claim(player, ModEffects.NOSTALGIST_BACKWORLD, AddonRoundCleanup.OWNER_TAIYUAN);
         }
         // 用户 2026-10-24：里世界给**速度 III**（amplifier=2），15 秒内跑得动
         player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, ticks, 2, false, false, false));
+        EffectOwnershipApi.claim(player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_TAIYUAN);
         player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, ticks, 0, false, false, false));
+        EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
         // 里世界同样绝对隐匿（含对杀手同伙）
         player.addEffect(new MobEffectInstance(net.xiaoyu.addon.XiaoyuEffects.HIDDEN,
                 ticks, 0, false, false, false));
     }
 
     private static void clearRealmLook(ServerPlayer player) {
-        player.setInvisible(false);
-        player.removeEffect(MobEffects.MOVEMENT_SPEED);
-        player.removeEffect(MobEffects.INVISIBILITY);
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_TAIYUAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
         player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
     }
 
-    private static void releasePossessionMap(TaiyuanRoleData data) {
-        UUID host = data.getPossessTarget();
-        if (host != null) {
-            POSSESSED_BY.remove(host);
+    private static void releasePossessionMap(ServerPlayer player, TaiyuanRoleData data) {
+        synchronized (HOST_LOCK) {
+            UUID host = data == null ? null : data.getPossessTarget();
+            if (host != null) {
+                if (player != null) {
+                    POSSESSED_BY.remove(host, player.getUUID());
+                } else {
+                    POSSESSED_BY.remove(host);
+                }
+                if (player != null && player.getServer() != null) {
+                    ServerPlayer hostPlayer = player.getServer().getPlayerList().getPlayer(host);
+                    if (hostPlayer != null && !isPossessed(hostPlayer) && !YouhunMechanics.isHeldHost(hostPlayer)) {
+                        releaseHostMute(hostPlayer);
+                    }
+                }
+            }
+            if (player != null) {
+                UUID self = player.getUUID();
+                POSSESSED_BY.entrySet().removeIf(e -> {
+                    if (!self.equals(e.getValue())) {
+                        return false;
+                    }
+                    if (player.getServer() != null) {
+                        ServerPlayer hp = player.getServer().getPlayerList().getPlayer(e.getKey());
+                        if (hp != null && !YouhunMechanics.isHeldHost(hp)) {
+                            releaseHostMute(hp);
+                        }
+                    }
+                    return true;
+                });
+            }
         }
     }
 
@@ -630,6 +729,120 @@ public final class TaiyuanMechanics {
 
     public static boolean isPossessed(ServerPlayer host) {
         return possessorOf(host) != null;
+    }
+
+    /** 统一查询活人宿主当前正被谁（太渊或游魂）占用；未被占用返回 {@code null}。 */
+    public static UUID occupierOfHost(UUID hostId) {
+        if (hostId == null) {
+            return null;
+        }
+        synchronized (HOST_LOCK) {
+            UUID taiyuan = POSSESSED_BY.get(hostId);
+            if (taiyuan != null) {
+                return taiyuan;
+            }
+            return YouhunMechanics.holderOf(hostId);
+        }
+    }
+
+    /** 检查宿主是否已被除 {@code requesterId} 以外的其他附身者占用。 */
+    public static boolean isHostOccupied(UUID hostId, UUID requesterId) {
+        synchronized (HOST_LOCK) {
+            UUID current = occupierOfHost(hostId);
+            return current != null && !current.equals(requesterId);
+        }
+    }
+
+    static boolean tryClaimHost(UUID hostId, UUID possessorId) {
+        if (hostId == null || possessorId == null || hostId.equals(possessorId)) {
+            return false;
+        }
+        synchronized (HOST_LOCK) {
+            if (isHostOccupied(hostId, possessorId)) {
+                return false;
+            }
+            POSSESSED_BY.put(hostId, possessorId);
+            return true;
+        }
+    }
+
+    static boolean releaseHost(UUID hostId, UUID possessorId) {
+        if (hostId == null || possessorId == null) {
+            return false;
+        }
+        synchronized (HOST_LOCK) {
+            return POSSESSED_BY.remove(hostId, possessorId);
+        }
+    }
+
+    static void clearHostTrackingForTest() {
+        synchronized (HOST_LOCK) {
+            POSSESSED_BY.clear();
+            YouhunMechanics.clearRoundState();
+        }
+    }
+
+    /** 宿主断线或玩家离线前强制解除太渊侧双边占用与附身态。 */
+    public static void onPlayerDisconnect(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        TaiyuanRoleData data = TaiyuanRoles.data(player);
+        if (data != null && (data.getState() != TaiyuanRoleData.State.NORMAL
+                || data.getPossessTarget() != null || data.getGhostHost() != null)) {
+            UUID priorHost = data.getPossessTarget();
+            cleanup(player, data);
+            data.setState(TaiyuanRoleData.State.NORMAL, 0);
+            data.sync();
+            if (priorHost != null && player.getServer() != null) {
+                ServerPlayer host = player.getServer().getPlayerList().getPlayer(priorHost);
+                if (host != null && !YouhunMechanics.isHeldHost(host)) {
+                    releaseHostMute(host);
+                }
+            }
+        } else {
+            UUID self = player.getUUID();
+            synchronized (HOST_LOCK) {
+                POSSESSED_BY.entrySet().removeIf(e -> self.equals(e.getValue()));
+            }
+        }
+        UUID possessorId;
+        synchronized (HOST_LOCK) {
+            possessorId = POSSESSED_BY.remove(player.getUUID());
+        }
+        releaseHostMute(player);
+        if (possessorId != null && player.getServer() != null) {
+            ServerPlayer possessor = player.getServer().getPlayerList().getPlayer(possessorId);
+            if (possessor != null) {
+                TaiyuanRoleData tData = TaiyuanRoles.data(possessor);
+                if (tData != null && tData.getState() == TaiyuanRoleData.State.POSSESSING) {
+                    detachToRealm(possessor, tData);
+                }
+            }
+        }
+    }
+
+    /** 宿主死亡（含 forceKillPlayer/环境死）时的幂等解绑，避免死后保留映射或禁言。 */
+    public static void onHostDeath(ServerPlayer host) {
+        if (host == null) {
+            return;
+        }
+        UUID possessorId;
+        synchronized (HOST_LOCK) {
+            possessorId = POSSESSED_BY.remove(host.getUUID());
+        }
+        releaseHostMute(host);
+        if (possessorId == null || host.getServer() == null) {
+            return;
+        }
+        ServerPlayer possessor = host.getServer().getPlayerList().getPlayer(possessorId);
+        if (possessor != null) {
+            TaiyuanRoleData tData = TaiyuanRoles.data(possessor);
+            if (tData != null && tData.getState() == TaiyuanRoleData.State.POSSESSING
+                    && host.getUUID().equals(tData.getPossessTarget())) {
+                detachToRealm(possessor, tData);
+            }
+        }
     }
 
     // ================= 游魂 =================
@@ -647,7 +860,7 @@ public final class TaiyuanMechanics {
 
     /** @param source 造成这次致死/替抗的攻击者（游魂 15 秒到期时按巫毒算击杀） */
     public static void enterGhost(ServerPlayer player, TaiyuanRoleData data, ServerPlayer source) {
-        releasePossessionMap(data);
+        releasePossessionMap(player, data);
         data.setPossessTarget(null);
         data.setState(TaiyuanRoleData.State.NORMAL, 0);
         restoreBody(player);
@@ -690,23 +903,12 @@ public final class TaiyuanMechanics {
     private static void cleanup(ServerPlayer player, TaiyuanRoleData data) {
         GHOST_TARGET_CACHE.remove(player.getUUID());
         restoreBody(player);
-        releasePossessionMap(data);
-        POSSESSED_BY.remove(player.getUUID());
+        releasePossessionMap(player, data);
         data.setPossessTarget(null);
         data.setGhostHost(null, false);
-        player.removeEffect(ModEffects.CHAT_BAN);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        // 里世界的两个额外效果：灰白滤镜/隐藏手持 + 锁移动键，职业被强换时必须一起清
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);
-        player.removeEffect(ModEffects.MOVE_BANED);
-        player.removeEffect(MobEffects.INVISIBILITY);
-        player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
-        player.setInvisible(false);
-        // 职业被换掉时相机可能还锁在宿主/尸体上 —— 立刻切回自己
-        if (player.connection != null) {
-            player.connection.send(new ClientboundSetCameraPacket(player));
-        }
+        clearRoundEffects(player);
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
+        AddonRoundCleanup.releaseOwnedCamera(player);
     }
 
     // ================= 游魂附身 =================
@@ -785,16 +987,25 @@ public final class TaiyuanMechanics {
             hostName = host.getName().getString();
         }
 
+        // 先通过 Core RoleChangeApi 切换为原版杀手；失败时绝不半途清宿主/实体或发刀
+        RoleChangeResult roleResult;
+        try {
+            roleResult = RoleChangeApi.instance().transform(
+                    player,
+                    RoleKey.of(io.wifi.starrailexpress.api.TMMRoles.KILLER.identifier()),
+                    RoleChangeCause.CONVERSION);
+        } catch (Throwable t) {
+            XiaoyuAddon.LOGGER.error("[太渊上卿] 切换为普通杀手异常: {}", t.toString());
+            return;
+        }
+        if (roleResult == null || !roleResult.success()) {
+            XiaoyuAddon.LOGGER.error("[太渊上卿] 切换为普通杀手失败: {}",
+                    roleResult == null ? "null" : roleResult.message());
+            return;
+        }
+
         cleanup(player, data);
         data.setState(TaiyuanRoleData.State.NORMAL, 0);
-
-        // 职业改为原版杀手
-        try {
-            org.agmas.noellesroles.utils.RoleUtils.changeRole(player,
-                    io.wifi.starrailexpress.api.TMMRoles.KILLER);
-        } catch (Throwable t) {
-            XiaoyuAddon.LOGGER.error("[太渊上卿] 切换为普通杀手失败: {}", t.toString());
-        }
         // 继承皮肤（切皮者同款：setSkinToAppearAs + sync）
         if (skinFrom != null) {
             SkinBorrow.apply(player, skinFrom);
@@ -911,12 +1122,17 @@ public final class TaiyuanMechanics {
         }
         // 保持相机 + 续隐身效果（切维度/重连/被别的逻辑清掉后要能恢复）
         if (time % 40 == 0) {
+            AddonRoundCleanup.markCameraOwned(player);
+            AddonRoundCleanup.markBodyFlagsOwned(player);
             player.connection.send(new ClientboundSetCameraPacket(host));
-            if (!player.hasEffect(MobEffects.INVISIBILITY)) {
+            MobEffectInstance invis = player.getEffect(MobEffects.INVISIBILITY);
+            if (invis == null || (!invis.isInfiniteDuration() && invis.getDuration() < 40)) {
                 player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY,
                         20 * 20, 0, false, false, false));
+                EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_TAIYUAN);
             }
-            if (!player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN)) {
+            MobEffectInstance hidden = player.getEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
+            if (hidden == null || (!hidden.isInfiniteDuration() && hidden.getDuration() < 40)) {
                 player.addEffect(new MobEffectInstance(
                         net.xiaoyu.addon.XiaoyuEffects.HIDDEN,
                         20 * 20, 0, false, false, false));
@@ -1126,13 +1342,12 @@ public final class TaiyuanMechanics {
                 return e;
             }
         }
-        // 兜底：全维度找一遍（尸体可能不在附近）
+        // 兜底：各维度 O(1) 按 UUID 索引查实体，避免全维度遍历 getAllEntities()
         if (near.level().getServer() != null) {
             for (ServerLevel lv : near.level().getServer().getAllLevels()) {
-                for (var e : lv.getAllEntities()) {
-                    if (e.getUUID().equals(id)) {
-                        return e;
-                    }
+                var e = lv.getEntity(id);
+                if (e != null) {
+                    return e;
                 }
             }
         }
@@ -1374,26 +1589,28 @@ public final class TaiyuanMechanics {
      * 不是这些状态就返回 {@code null}（保持源 Mod 的正常语音规则）。
      */
     public static UUID voicePartnerOf(ServerPlayer player) {
-        if (player == null || player.level() == null) {
+        if (player == null || player.level() == null || MatchRestStateApi.isResting(player)) {
             return null;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.level());
-        // 2026-10-24 用户实测：对局结束后「被附身玩家和太渊的语音还连着」。
-        // 只要不在对局中，就**不存在**附身关系 —— 这里直接短路，语音回到源 Mod 的默认规则。
-        // 这道守卫和 cleanupForRoundEnd 里的清表是双保险：清表负责处理状态，这道负责兜住
-        // "结束那一 tick 状态还没清完" 的窗口，语音不会再被我们接管哪怕一帧。
         if (game == null || !game.isRunning()) {
             return null;
         }
         if (TaiyuanRoles.isTaiyuan(game, player)) {
             TaiyuanRoleData data = TaiyuanRoles.data(player);
             if (data != null && data.getState() == TaiyuanRoleData.State.POSSESSING) {
-                return data.getPossessTarget();
+                UUID targetId = data.getPossessTarget();
+                if (targetId != null && player.getUUID().equals(POSSESSED_BY.get(targetId))) {
+                    return targetId;
+                }
             }
         }
         UUID possessor = possessorOf(player);
-        if (possessor != null) {
-            return possessor;
+        if (possessor != null && player.getServer() != null) {
+            ServerPlayer p = player.getServer().getPlayerList().getPlayer(possessor);
+            if (p != null && isPossessing(p)) {
+                return possessor;
+            }
         }
         return YouhunMechanics.voicePartnerOf(player);
     }
@@ -1510,20 +1727,27 @@ public final class TaiyuanMechanics {
         if (player == null) {
             return;
         }
+        UUID self = player.getUUID();
+        GHOST_TARGET_CACHE.remove(self);
+        POSSESSED_BY.entrySet().removeIf(e -> {
+            if (!self.equals(e.getValue())) {
+                return false;
+            }
+            if (player.getServer() != null) {
+                ServerPlayer host = player.getServer().getPlayerList().getPlayer(e.getKey());
+                if (host != null && !YouhunMechanics.isHeldHost(host)) {
+                    releaseHostMute(host);
+                }
+            }
+            return true;
+        });
         restorePossessionScale(player);
+        // 保留 SPECTATOR_GRANTED 给紧随其后的 restoreBody 检测，以便被外部改职的活人恢复 ADVENTURE；
+        // 真死者早已在 cleanupAfterDeath 移出该白名单，不会误复活。
         restoreBody(player);
-        player.setInvisible(false);
-        player.removeEffect(MobEffects.INVISIBILITY);
-        player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
-        player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.USED_BANED);
-        player.removeEffect(ModEffects.CHAT_BAN);
-        player.removeEffect(ModEffects.NOSTALGIST_BACKWORLD);
-        player.removeEffect(ModEffects.MOVE_BANED);
-        if (player.connection != null) {
-            player.connection.send(new ClientboundSetCameraPacket(player));
-        }
+        clearRoundEffects(player);
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
+        AddonRoundCleanup.releaseOwnedCamera(player);
     }
 
     /** 身上是否还挂着本模组的状态标记（HIDDEN / WRAITH）。 */
@@ -1567,9 +1791,7 @@ public final class TaiyuanMechanics {
             } else {
                 restorePossessionScale(player);
                 restoreBody(player);
-                player.setInvisible(false);
-                player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.HIDDEN);
-                player.removeEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH);
+                clearRoundEffects(player);
             }
             XiaoyuAddon.LOGGER.info("[太渊上卿] 检测到职业漂移，已清理残留状态: {}",
                     player.getName().getString());

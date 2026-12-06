@@ -1,6 +1,9 @@
 package net.xiaoyu.addon.block;
 
+import com.habitrain.core.api.MatchRestStateApi;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -15,6 +18,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
+import net.xiaoyu.addon.role.action.JiuhuGomoku;
 import net.xiaoyu.addon.role.behavior.JiuhuLines;
 import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 import net.xiaoyu.addon.role.state.JiuhuRoleData;
@@ -44,6 +49,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
     private int turn = 1;
     private UUID foxId;
     private UUID masterId;
+    private UUID roundId;
     /** 0 = 进行中 / 1 = 酒狐胜 / 2 = 主人胜 / 3 = 平局。 */
     private int result;
     /** 自己拆方块时置位，避免 onRemove 再走一遍「中断」逻辑。 */
@@ -66,6 +72,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         turn = 1;
         foxId = fox;
         masterId = master;
+        roundId = (level instanceof ServerLevel sl) ? AddonRoundCleanup.roundId(sl) : null;
         result = 0;
         resultTicks = 0;
         setChanged();
@@ -106,12 +113,21 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         if (foxId == null || masterId == null) {
             return InteractionResult.PASS;
         }
+        ServerPlayer fox = serverLevel.getServer().getPlayerList().getPlayer(foxId);
+        ServerPlayer master = serverLevel.getServer().getPlayerList().getPlayer(masterId);
+        if (!isActiveParticipantPair(serverLevel, fox, master)) {
+            abort();
+            return InteractionResult.FAIL;
+        }
         boolean isFox = sp.getUUID().equals(foxId);
         boolean isMaster = sp.getUUID().equals(masterId);
         if (!isFox && !isMaster) {
             sp.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.gomoku_not_yours")
                     .withStyle(ChatFormatting.GRAY), true);
             return InteractionResult.SUCCESS;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(sp) || MatchRestStateApi.isResting(sp)) {
+            return InteractionResult.FAIL;
         }
         int want = isFox ? 1 : 2;
         if (want != turn) {
@@ -183,15 +199,19 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         return true;
     }
 
-    /** 结算：发奖励、播台词、记冷却。 */
+    /** 结算：校验局号与双方当前存活/主仆身份后发奖励、播台词、记冷却。 */
     private void finish(int who, ServerLevel serverLevel) {
+        ServerPlayer fox = foxId == null ? null : serverLevel.getServer().getPlayerList().getPlayer(foxId);
+        ServerPlayer master = masterId == null ? null : serverLevel.getServer().getPlayerList().getPlayer(masterId);
+        if (!isActiveParticipantPair(serverLevel, fox, master)) {
+            abort();
+            return;
+        }
         result = who;
         resultTicks = 0;
         sync();
 
-        ServerPlayer fox = foxId == null ? null : serverLevel.getServer().getPlayerList().getPlayer(foxId);
-        ServerPlayer master = masterId == null ? null : serverLevel.getServer().getPlayerList().getPlayer(masterId);
-        JiuhuRoleData data = fox == null ? null : JiuhuRoles.data(fox);
+        JiuhuRoleData data = JiuhuRoles.data(fox);
 
         if (who == 2 && master != null) {
             // 主人赢：100 金币 + 酒狐好感 +1（设计 §7.3）
@@ -205,6 +225,10 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
             if (fox != null && data != null && data.hasMaster()) {
                 if (data.addFavorability()) {
                     data.sync();
+                    if (data.getFavorability() >= JiuhuRoleData.MAX_FAVORABILITY) {
+                        JiuhuLines.speak(fox, "max_level");
+                        JiuhuMechanics.giveCake(fox, data);
+                    }
                 }
             }
         } else if (who == 1 && fox != null) {
@@ -235,7 +259,12 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
     // ---------- tick：中断条件 ----------
 
     public void serverTick() {
-        if (level == null || level.isClientSide) {
+        if (level == null || level.isClientSide || !(level instanceof ServerLevel serverLevel)) {
+            return;
+        }
+        UUID liveRound = AddonRoundCleanup.roundId(serverLevel);
+        if (liveRound == null || !liveRound.equals(roundId)) {
+            removeBoard();
             return;
         }
         // 已结算：只数 5 秒，然后自动收回（用户 m02102）
@@ -248,15 +277,16 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         if (++tickCounter % 20 != 0) {
             return;
         }
-        if (!(level instanceof ServerLevel serverLevel)) {
-            return;
-        }
         if (foxId == null || masterId == null) {
             abort();
             return;
         }
         ServerPlayer fox = serverLevel.getServer().getPlayerList().getPlayer(foxId);
         ServerPlayer master = serverLevel.getServer().getPlayerList().getPlayer(masterId);
+        if (!isActiveParticipantPair(serverLevel, fox, master)) {
+            abort();
+            return;
+        }
         double centerX = worldPosition.getX() + 0.5;
         double centerY = worldPosition.getY() + 0.5;
         double centerZ = worldPosition.getZ() + 0.5;
@@ -265,8 +295,29 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         }
     }
 
+    private boolean isActiveParticipantPair(ServerLevel serverLevel, ServerPlayer fox, ServerPlayer master) {
+        UUID liveRound = AddonRoundCleanup.roundId(serverLevel);
+        if (liveRound == null || !liveRound.equals(roundId)) {
+            return false;
+        }
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(serverLevel);
+        if (game == null || !game.isRunning()) {
+            return false;
+        }
+        if (fox == null || master == null
+                || fox.level() != serverLevel || master.level() != serverLevel
+                || !GameUtils.isPlayerAliveAndSurvival(fox) || !GameUtils.isPlayerAliveAndSurvival(master)
+                || MatchRestStateApi.isResting(fox) || MatchRestStateApi.isResting(master)
+                || !JiuhuRoles.isJiuhu(game, fox)) {
+            return false;
+        }
+        JiuhuRoleData data = JiuhuRoles.data(fox);
+        return data != null && masterId != null && masterId.equals(data.getMaster());
+    }
+
     private boolean isStillHere(ServerPlayer player, double x, double y, double z) {
-        if (player == null || player.isSpectator() || !(player.level() instanceof ServerLevel)) {
+        if (player == null || player.isSpectator() || MatchRestStateApi.isResting(player)
+                || !(player.level() instanceof ServerLevel)) {
             return false;
         }
         if (player.level() != level) {
@@ -300,10 +351,16 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
     }
 
     private void clearOwnerBoard(ServerLevel serverLevel) {
+        JiuhuGomoku.untrackBoard(foxId, serverLevel.dimension(), worldPosition);
         ServerPlayer fox = foxId == null ? null : serverLevel.getServer().getPlayerList().getPlayer(foxId);
         if (fox != null) {
             JiuhuRoleData data = JiuhuRoles.data(fox);
-            if (data != null && data.isBoardPlaced()) {
+            String dimId = serverLevel.dimension().location().toString();
+            if (data != null && data.isBoardPlaced()
+                    && dimId.equals(data.getBoardDim())
+                    && data.getBoardX() == worldPosition.getX()
+                    && data.getBoardY() == worldPosition.getY()
+                    && data.getBoardZ() == worldPosition.getZ()) {
                 data.clearBoard();
                 data.sync();
             }
@@ -330,6 +387,9 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         if (masterId != null) {
             tag.putUUID("Master", masterId);
         }
+        if (roundId != null) {
+            tag.putUUID("Round", roundId);
+        }
     }
 
     @Override
@@ -343,6 +403,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         result = tag.getInt("Result");
         foxId = tag.contains("Fox") ? tag.getUUID("Fox") : null;
         masterId = tag.contains("Master") ? tag.getUUID("Master") : null;
+        roundId = tag.hasUUID("Round") ? tag.getUUID("Round") : null;
     }
 
     @Override

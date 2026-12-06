@@ -17,20 +17,19 @@ import net.xiaoyu.addon.role.action.TaiyuanSkills;
  * 源 Mod 的 {@code UnifiedSkillHud} 一行对应一个 {@code RoleSkill.Definition}，
  * 而太渊的四个能力**不是四个技能**：
  * <ul>
- *   <li>标记 / 脱离附身 —— 同一个 G 键，靠状态机分流；</li>
- *   <li>退出里世界 —— 我们自己注册的 Y 键（{@link TaiyuanControlKeys}），完全不经过技能链；</li>
+ *   <li>标记 / 脱离附身 / 退出里世界 —— 统一复用技能键 G，靠状态机分流（附身与里世界走
+ *       {@link TaiyuanControlKeys}，另外保留可选的独立退出里世界键，默认不占用 Y）；</li>
  *   <li>疯魔 —— Shift+G，官方是靠 `shifted` 定义分流。</li>
  * </ul>
- * 硬塞进官方列表的话，Y 键那一行根本表达不出来（官方只会画 G / Shift+G），
- * 所以 {@code TaiyuanSkills} 里把技能设成 {@code showOnHud(false)}，这里自绘四行，
- * 顺序与用户 2026-10-25 的要求一致：标记 → 脱离附身 → 退出里世界 → 疯魔。
+ * 官方列表无法按状态拆成四行展示，所以 {@code TaiyuanSkills} 里把技能设成 {@code showOnHud(false)}，
+ * 这里自绘四行，顺序为：标记 → 脱离附身 → 退出里世界 → 疯魔。
  *
  * <h2>布局</h2>
  * 右下角锚定（与官方技能列表同一处，避免和底部居中的能量卡打架）：
  * <pre>
  *            G        标记            2/3
  *            G        脱离附身
- *            Y        退出里世界
+ *            G        退出里世界
  *        Shift+G      疯魔          300/300
  * </pre>
  * 可用 = 金色呼吸侧边条 + 亮字；不可用 = 灰字（照官方「empty」行的观感，不做隐藏，
@@ -157,7 +156,7 @@ public final class TaiyuanSkillListHud {
                 new Row(keyOf(TaiyuanControlKeys::detachKey, "G"),
                         Component.translatable("hud.xiaoyu.taiyuan.skill.detach"),
                         detachUsable, null),
-                new Row(keyOf(TaiyuanControlKeys::exitRealmKey, "Y"),
+                new Row(exitRealmKey(markKey),
                         Component.translatable("hud.xiaoyu.taiyuan.skill.exit_realm"),
                         exitUsable, null),
                 new Row(frenzyKey, Component.translatable("hud.xiaoyu.taiyuan.skill.frenzy"),
@@ -167,9 +166,31 @@ public final class TaiyuanSkillListHud {
     }
 
     /**
-     * 读我们自己注册的按键（{@code TaiyuanControlKeys} 里 E/G/Y）。
+     * 退出里世界的按键标签：默认直接显示技能键（G）；若玩家在设置里额外绑定了独立键且与技能键不同，
+     * 则合并显示为 {@code G/自定义键}，避免未绑定时出现「未指定」。
+     */
+    private static Component exitRealmKey(Component fallbackAbilityKey) {
+        try {
+            net.minecraft.client.KeyMapping extra = TaiyuanControlKeys.exitRealmKey();
+            if (extra != null && !extra.isUnbound()) {
+                net.minecraft.client.KeyMapping ability = TaiyuanControlKeys.detachKey();
+                if (ability == null || !extra.same(ability)) {
+                    return Component.empty()
+                            .append(fallbackAbilityKey)
+                            .append(Component.literal("/"))
+                            .append(extra.getTranslatedKeyMessage());
+                }
+            }
+        } catch (Throwable ignored) {
+            // 按键未初始化时直接回退技能键
+        }
+        return fallbackAbilityKey;
+    }
+
+    /**
+     * 读我们自己注册或复用的按键（{@code TaiyuanControlKeys}）。
      *
-     * <p>用真实按键文本而不是写死 "G"/"Y"，玩家改键后 HUD 会跟着变。
+     * <p>用真实按键文本而不是写死 "G"，玩家改键后 HUD 会跟着变。
      */
     private interface KeySource {
         net.minecraft.client.KeyMapping get();

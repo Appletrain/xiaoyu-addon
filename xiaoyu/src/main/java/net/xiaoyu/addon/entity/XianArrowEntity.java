@@ -271,6 +271,9 @@ public class XianArrowEntity extends AbstractArrow {
         // 安全时间（开局）：弓已经拦了拉弓，这里兜「安全时间前射出、落地时已在安全时间」的箭。
         // 不判死，但保留下面的击飞 —— 击飞不致命，符合「安全时间禁止杀伤」而不是「禁止一切物理交互」。
         boolean safeTime = net.xiaoyu.addon.item.SafeTimeGuard.isBanned(shooter);
+        io.wifi.starrailexpress.cca.SREGameWorldComponent arrowGame =
+                io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(server);
+        boolean gameRunning = arrowGame != null && arrowGame.isRunning();
         for (ServerPlayer victim : server.getEntitiesOfClass(ServerPlayer.class, killBox)) {
             if (!victim.isAlive() || victim.isSpectator()) {
                 continue;
@@ -279,7 +282,7 @@ public class XianArrowEntity extends AbstractArrow {
                 continue;   // 不会炸到自己
             }
             // 源 Mod 的击杀机制：误杀反噬 / 尸体 / 回放 / 死因文案全部由它处理
-            if (!safeTime) {
+            if (!safeTime && gameRunning) {
                 GameUtils.killPlayer(victim, true, shooter, GameConstants.DeathReasons.ARROW);
                 killed++;
             }

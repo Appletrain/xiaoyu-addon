@@ -13,8 +13,11 @@ import io.wifi.starrailexpress.api.SRERole;
 import net.xiaoyu.addon.XiaoyuAddon;
 import org.agmas.harpymodloader.Harpymodloader;
 
+import net.xiaoyu.addon.role.action.HuangThrallSkills;
+import net.xiaoyu.addon.role.behavior.InheritedSkills;
 import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
 import net.xiaoyu.addon.role.state.HuangRoleData;
+import net.xiaoyu.addon.role.state.HuangThrallRoleData;
 /**
  * 荒 —— 杀手阵营 / **主职业**（2026-10-31 用户定案：「荒为主，带高小弟」）。
  *
@@ -28,8 +31,8 @@ import net.xiaoyu.addon.role.state.HuangRoleData;
  * <ul>
  * <li>正常杀手商店、自带刀。</li>
  * <li><b>万业真血</b>（一局两次，每次右键一具尸体）：把平民阵营的尸体拉起、变成杀手中立，
- *     给一把刀 + 他原职业商店的每样物品各一份，并全场通报姓名与职业。
- *     同一名玩家整局只能被拉起一次（2026-12-03 用户定案：他再死也不能拉第二次）。</li>
+ *     给一把刀 + 他原职业商店的每样物品各一份，**继承**原职业的一项能力（门禁式，
+ *     见 {@link InheritedSkills} 与 {@link HuangThrallSkills}），并全场通报姓名与职业。</li>
  * </ul>
  *
  * <p>详细设计见 {@code docs/gao-xiaodi-huang-design.md}。
@@ -78,25 +81,14 @@ public final class HuangRoles {
         return RoleKey.of(HUANG_ID);
     }
 
-    /** 由 {@link AddonRoles#registerViaHabitrain} 调用。 */
+    /** 由 {@link AddonRoles#registerViaHabitrain} 调用（纯声明阶段：只暂存荒与倒戈者定义）。 */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        HUANG = registered;
-        // 倒戈者必须一起注册：万业真血换职业时它得已经在 TMMRoles 里（同一个事务批次内更安全）
-        THRALL = registrar.add(thrallDefinition());
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 荒注册完成（habitrain v2 托管）: {} "
-                        + "（杀手阵营 / 彩蛋角色 / 绑定带出高小弟 / 万业真血）+ 倒戈者 {}",
-                registered == null ? HUANG_ID : registered.identifier(),
-                THRALL == null ? THRALL_ID : THRALL.identifier());
-        // 阵营自检（2026-12-03 加）：荒的阵营由「声明 + 工厂 + core 覆盖」三层叠加，
-        // 以后哪一层改了顺序都能在启动日志里一眼看出来。
-        if (registered != null) {
-            XiaoyuAddon.LOGGER.info("[xiaoyu] 荒阵营自检: isInnocent={} canUseKiller={} isNeutrals={} "
-                            + "neutralForKiller={} isKiller={}",
-                    registered.isInnocent(), registered.canUseKiller(), registered.isNeutrals(),
-                    registered.isNeutralForKiller(), registered.isKiller());
-        }
-        return registered;
+        SRERole staged = registrar.add(definition());
+        SRERole stagedThrall = registrar.add(thrallDefinition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 荒与倒戈者声明已提交（待 Core 事务提交）: {} + {}",
+                staged == null ? HUANG_ID : staged.identifier(),
+                stagedThrall == null ? THRALL_ID : stagedThrall.identifier());
+        return staged;
     }
 
     /**
@@ -127,13 +119,14 @@ public final class HuangRoles {
                         .defaultMax(THRALL_MAX)
                         .enableChance(0)
                         .needPlayerCount(NEED_PLAYER_COUNT)
+                        .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
                         .build())
-                // 2026-12-03：倒戈者已不在任何 changeRole 路径上（万业真血改成「保留原职业 + 名单」），
-                // 继承之力永远不会被触发；技能与 RoleData 一并删除，这个角色只留作回放标签。
-                .skills(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0])
+                // 继承之力：万业真血拉起他时按原职业「解锁」一项技能（门禁在 InheritedSkills）
+                .skills(HuangThrallSkills.skillSpecs()
+                        .toArray(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0]))
                 .maxSprintTime(Integer.MAX_VALUE)
                 .canSeeTime(true)
                 .roleFactory(HuangRoles::buildThrall)
@@ -178,6 +171,7 @@ public final class HuangRoles {
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
                         .needPlayerCount(NEED_PLAYER_COUNT)
+                        .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
@@ -215,7 +209,9 @@ public final class HuangRoles {
                 .setCanUseInstinctAndNightVision(true)
                 .setCanBeRandomedByOtherRoles(false)
                 .setDefaultEnableChance(0)
-                .setDefaultMax(THRALL_MAX);
+                .setDefaultMax(THRALL_MAX)
+                // 继承来的职业 id（见 HuangThrallRoleData / HuangThrallSkills）
+                .setRoleData(HuangThrallRoleData::new);
     }
 
     private static SRERole buildRole(RoleDefinition definition) {
@@ -233,10 +229,11 @@ public final class HuangRoles {
                 Integer.MAX_VALUE,
                 true                               // canSeeTime
         )
-                // 2026-12-03：原先这里还有 .setNeutrals(false).setNeutralForKiller(false)。
-                // setNeutralForKiller 会把 isNeutrals 无条件置 true，再由 core 的 notNeutral() 覆盖回来，
-                // 结果虽然对，但依赖 core 的覆盖顺序（2.0.39 刚把这个顺序调换过一次）。
-                // 阵营只留声明里的 .notNeutral()，这里不再重复写。
+                // 2026-12-03：这里原本还有一行 .setNeutralForKiller(false)，已删除。
+                // SRERole#setNeutralForKiller 会无条件把 isNeutrals 置 true，连 false 也置 true，
+                // 于是荒会变成「杀手阵营 + 中立标记」：isKiller() 变 false、拿不到击杀金币、
+                // 结算进中立栏。阵营已由上面的 killer().notNeutral() 声明，这里不需要它兜底。
+                .setNeutrals(false)
                 .setCanSeeCoin(true)
                 .setCanSeeTime(true)
                 .setCanUseInstinctAndNightVision(true)

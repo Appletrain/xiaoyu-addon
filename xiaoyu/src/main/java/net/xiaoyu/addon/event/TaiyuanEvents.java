@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.event;
 
+import com.habitrain.core.api.EffectOwnershipApi;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
@@ -8,14 +9,19 @@ import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.xiaoyu.addon.XiaoyuAddon;
+import net.xiaoyu.addon.XiaoyuEffects;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
+import org.agmas.noellesroles.init.ModEffects;
 import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
 import net.xiaoyu.addon.role.behavior.YouhunMechanics;
@@ -89,17 +95,16 @@ public final class TaiyuanEvents {
                         killer instanceof ServerPlayer kd && TaiyuanMechanics.isTrueKiller(kd),
                         ty == null ? "null" : ty.getName().getString(),
                         tyDbg == null ? "null" : tyDbg.getState());
-                if (ty != null) {
+                if (ty != null && tyDbg != null
+                        && tyDbg.getState() == TaiyuanRoleData.State.POSSESSING
+                        && hostSp.getUUID().equals(tyDbg.getPossessTarget())) {
                     if (killer instanceof ServerPlayer killerSp
                             && !TaiyuanMechanics.isTrueKiller(killerSp)) {
                         TaiyuanMechanics.absorbForHost(ty, hostSp, killerSp);
                         return false;   // 宿主不死，太渊转游魂
                     }
                     // 杀手 / 环境致死：宿主死，太渊被迫脱离进入里世界
-                    TaiyuanRoleData tyData = TaiyuanRoles.data(ty);
-                    if (tyData != null) {
-                        TaiyuanMechanics.detachToRealm(ty, tyData);
-                    }
+                    TaiyuanMechanics.detachToRealm(ty, tyDbg);
                 }
             }
             // 游魂附身期间：**本体不会被打死**（只能靠对视/蹲守/宿主死亡打断）
@@ -137,6 +142,15 @@ public final class TaiyuanEvents {
         AllowPlayerDeath.EVENT.register((player, deathReason) -> {
             if (player == null || player.level() == null || SRE.isLobby) {
                 return true;
+            }
+            if (player instanceof ServerPlayer sp && !TaiyuanMechanics.isReallyDying(sp)) {
+                SREGameWorldComponent game = SREGameWorldComponent.KEY.get(sp.level());
+                if (TaiyuanRoles.isTaiyuan(game, sp)) {
+                    TaiyuanRoleData data = TaiyuanRoles.data(sp);
+                    if (data != null && data.getState() == TaiyuanRoleData.State.REALM) {
+                        return false;
+                    }
+                }
             }
             Boolean wraithHandled = handleWraithDeath(player);
             return wraithHandled == null || wraithHandled;
@@ -327,13 +341,19 @@ public final class TaiyuanEvents {
                     }
                 });
 
-        // ---------- ⑥b 附身中按 G → 主动脱离进入里世界 ----------
-        // 附身者是真旁观者：官方技能链对旁观者直接 return，所以脱离不能走技能，改走这个包。
+        // ---------- ⑥b 附身中按 G → 脱离进入里世界；里世界中按 G（/可选退出键）→ 提前结束里世界 ----------
+        // 附身者是真旁观者且里世界挂 SKILL_BANED：官方技能链都会直接 return，所以统一改走本包。
         net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking.registerGlobalReceiver(
                 net.xiaoyu.addon.network.TaiyuanDetachC2S.ID,
                 (payload, context) -> {
                     ServerPlayer sender = context.player();
-                    if (sender == null) {
+                    if (sender == null || payload.action() == null) {
+                        return;
+                    }
+                    if (sender.hasEffect(ModEffects.TAROT_ASSEMBLY)
+                            || (sender.hasEffect(ModEffects.TIME_STOP)
+                            && !org.agmas.noellesroles.content.effects.TimeStopEffect.canMovePlayers
+                                    .contains(sender.getUUID()))) {
                         return;
                     }
                     SREGameWorldComponent game = SREGameWorldComponent.KEY.get(sender.level());
@@ -344,12 +364,7 @@ public final class TaiyuanEvents {
                     if (data == null) {
                         return;
                     }
-                    // 附身中 → 主动脱离进里世界；里世界中 → 按 Y 提前结束（用户 2026-10-24）
-                    if (data.getState() == TaiyuanRoleData.State.POSSESSING) {
-                        TaiyuanMechanics.detachToRealm(sender, data);
-                    } else if (data.getState() == TaiyuanRoleData.State.REALM) {
-                        TaiyuanMechanics.endRealm(sender, data);
-                    }
+                    TaiyuanMechanics.handleDetachRequest(sender, data, payload.action());
                 });
 
         // ---------- ⑦ 护盾之后：太渊「真正会死」的这一刻 → 转游魂 ----------
@@ -382,6 +397,50 @@ public final class TaiyuanEvents {
             } else if (YouhunRoles.isYouhun(game, sp)) {
                 YouhunMechanics.clear(sp);   // 游魂阵亡：相机/隐身/移动锁收回（幂等）
             }
+            // 若死者是正在被附身的宿主（如 forceKillPlayer / 环境死），立刻脱离/释放映射并解禁言
+            TaiyuanMechanics.onHostDeath(sp);
+            YouhunMechanics.onHostDeath(sp);
+        });
+
+        // ---------- ⑧b 断线与停服：释放太渊/游魂与宿主的双向占用 ----------
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer sp = handler.getPlayer();
+            TaiyuanMechanics.onPlayerDisconnect(sp);
+            YouhunMechanics.onPlayerDisconnect(sp);
+        });
+        net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer joiner = handler.getPlayer();
+            if (joiner == null) {
+                return;
+            }
+            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(joiner.level());
+            boolean running = game != null && game.isRunning();
+            boolean activeHost = running
+                    && (TaiyuanMechanics.isPossessed(joiner) || YouhunMechanics.isHeldHost(joiner));
+            boolean activeYouhun = running && YouhunRoles.isYouhun(game, joiner);
+            if (!activeHost && !activeYouhun) {
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_TAIYUAN);
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_YOUHUN);
+            }
+            if (!running) {
+                joiner.removeEffect(XiaoyuEffects.HIDDEN);
+                joiner.removeEffect(XiaoyuEffects.WRAITH);
+                joiner.removeEffect(XiaoyuEffects.HELD);
+                for (String owner : new String[] { AddonRoundCleanup.OWNER_TAIYUAN, AddonRoundCleanup.OWNER_YOUHUN }) {
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, ModEffects.MOVE_BANED, owner);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, ModEffects.SKILL_BANED, owner);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, ModEffects.USED_BANED, owner);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, ModEffects.NOSTALGIST_BACKWORLD, owner);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, MobEffects.INVISIBILITY, owner);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(joiner, MobEffects.MOVEMENT_SPEED, owner);
+                }
+            }
+        });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+            TaiyuanMechanics.clearAll(server);
+            YouhunMechanics.clearAll(server);
         });
 
         // ---------- ⑨ 职业被移除（教父/赌徒/傀儡师/鹈鹕…）→ 立刻清理 ----------

@@ -65,6 +65,7 @@ public class HuangExternalDeathMixin {
         ROUTING.add(self.getUUID());
         try {
             ci.cancel();
+            self.setHealth(Math.max(1.0F, self.getMaxHealth()));
             GameUtils.killPlayer(self, true, killer, GameConstants.DeathReasons.GENERAL_ATTACK);
             XiaoyuAddon.LOGGER.info("[xiaoyu] 荒被外部死法击杀，已改走官方判死（补尸体与掉枪）：killer={}",
                     killer == null ? "无" : killer.getName().getString());

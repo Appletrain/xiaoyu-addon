@@ -1,28 +1,26 @@
 package net.xiaoyu.addon.event;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.block.AddonBlocks;
-import net.xiaoyu.addon.block.JiuhuGomokuBlockEntity;
 import net.xiaoyu.addon.entity.JiuhuTombstoneEntity;
 import net.xiaoyu.addon.network.JiuhuBindC2S;
 import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 
+import net.xiaoyu.addon.role.action.JiuhuGomoku;
 import net.xiaoyu.addon.role.action.JiuhuVoice;
 /**
  * 酒狐的事件接线（只做「判断 + 转交」，规则都在 {@link JiuhuMechanics}）。
@@ -36,10 +34,18 @@ public final class JiuhuEvents {
     }
 
     public static void register() {
-        // ---------- ① 分配职业 → 清背包（留钥匙信件）、清金币、登场台词 ----------
+        OnGameStarted.EVENT.register(JiuhuMechanics::startRound);
+        OnGameEnd.EVENT.register((level, game) -> JiuhuMechanics.endRound(level));
+        ServerLifecycleEvents.SERVER_STOPPING.register(JiuhuMechanics::clearRounds);
+        // ---------- ① 分配 / 移除职业 → 初始化与离席清理 ----------
         org.agmas.harpymodloader.events.ModdedRoleAssigned.EVENT.register((player, role) -> {
             if (role == JiuhuRoles.JIUHU && player instanceof ServerPlayer sp) {
                 JiuhuMechanics.onAssigned(sp);
+            }
+        });
+        org.agmas.harpymodloader.events.ModdedRoleRemoved.EVENT.register((player, role) -> {
+            if (role == JiuhuRoles.JIUHU && player instanceof ServerPlayer sp) {
+                JiuhuMechanics.onFoxRoleRemoved(sp);
             }
         });
 
@@ -68,38 +74,6 @@ public final class JiuhuEvents {
             return InteractionResult.PASS;
         });
 
-        // ---------- ②b 右键棋盘的外圈（3×3 的其余 8 格） ----------
-        // 棋盘本体只占 1 格：方块自己的 useWithoutItem 只会在点到这一格时触发，
-        // 而渲染与 VoxelShape 是 3×3 —— 用户 m02299 反馈「9 格范围只有中间能落子」。
-        // 这里兜住外圈：点到任意相邻格时，找周围 3×3 里真正的棋盘并转交。
-        //
-        // 搜索必须带 y：玩家点外圈时射线多半打在棋盘**正下方**那一格（地板），
-        // 只扫同一层永远找不到棋盘（2026-11-30 实测「还是只有中间能下」就是这个原因）。
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world.isClientSide() || !(player instanceof ServerPlayer sp)) {
-                return InteractionResult.PASS;
-            }
-            BlockPos clicked = hitResult.getBlockPos();
-            // 点到棋盘本体：交给方块自己的 useWithoutItem，避免重复落子
-            if (world.getBlockState(clicked).is(AddonBlocks.JIUHU_GOMOKU)) {
-                return InteractionResult.PASS;
-            }
-            for (int dy = -1; dy <= 1; dy++) {
-                for (int dx = -1; dx <= 1; dx++) {
-                    for (int dz = -1; dz <= 1; dz++) {
-                        BlockPos candidate = clicked.offset(dx, dy, dz);
-                        if (!world.getBlockState(candidate).is(AddonBlocks.JIUHU_GOMOKU)) {
-                            continue;
-                        }
-                        if (world.getBlockEntity(candidate) instanceof JiuhuGomokuBlockEntity board) {
-                            return board.onRightClick(sp, hitResult);
-                        }
-                    }
-                }
-            }
-            return InteractionResult.PASS;
-        });
-
         // ---------- ③ 酒狐不能自己吃喝（只能被喂） ----------
         UseItemCallback.EVENT.register((player, world, hand) -> {
             ItemStack stack = player.getItemInHand(hand);
@@ -117,7 +91,7 @@ public final class JiuhuEvents {
             return net.minecraft.world.InteractionResultHolder.pass(stack);
         });
 
-        // ---------- ④ 阵亡：酒狐死 → 墓碑；主人死 → 解绑/墓碑失效 ----------
+        // ---------- ④ 阵亡：酒狐死 → 墓碑；若死者兼任别只酒狐的主人也触发解绑/墓碑失效 ----------
         OnPlayerDeath.EVENT.register((victim, deathReason) -> {
             if (!(victim instanceof ServerPlayer sp)) {
                 return;
@@ -128,15 +102,20 @@ public final class JiuhuEvents {
             }
             if (JiuhuRoles.isJiuhu(game, sp)) {
                 JiuhuMechanics.onFoxDeath(sp);
-            } else {
-                // 死的是别人：如果他是某个酒狐的主人，按「主人消失」处理
-                JiuhuMechanics.onMasterGone(sp.getServer(), sp.getUUID());
             }
+            // 不论死者是不是另一只酒狐：只要他是任何酒狐的主人，都按「主人消失」处理
+            JiuhuMechanics.onMasterGone(sp.getServer(), sp.getUUID());
         });
 
-        // ---------- ⑤ 退服：主人退服 = 主人消失 ----------
-        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->
-                JiuhuMechanics.onMasterGone(server, handler.getPlayer().getUUID()));
+        // ---------- ⑤ 连接事件：退服清棋盘/试听/认主；重连补清离线期间失效状态 ----------
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer sp = handler.getPlayer();
+            net.xiaoyu.addon.role.action.JiuhuVoice.stopPreview(sp);
+            net.xiaoyu.addon.role.action.JiuhuGomoku.clearBoard(sp);
+            JiuhuMechanics.onMasterGone(server, sp.getUUID());
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                JiuhuMechanics.onPlayerJoin(handler.getPlayer()));
 
         // ---------- ⑥ E 面板点头像 → 认主 ----------
         ServerPlayNetworking.registerGlobalReceiver(JiuhuBindC2S.ID, (payload, context) -> {

@@ -29,6 +29,7 @@ import net.xiaoyu.addon.sound.AddonSounds;
 
 import java.util.List;
 
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.catalog.AddonRoles;
 import net.xiaoyu.addon.role.catalog.YaqiRoles;
 import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
@@ -359,6 +360,7 @@ public final class AddonSkills {
      */
     private static void startAwakenSkyShow(ServerLevel level) {
         SRETrainWorldComponent train = SRETrainWorldComponent.KEY.get(level);
+        java.util.UUID expectedRound = AddonRoundCleanup.roundId(level);
         // ① 立刻转白天（组件状态 + 世界时间同时写，两边一致）
         train.setTimeOfDay(SRETrainWorldComponent.TimeOfDay.DAY);
         level.setDayTime(SRETrainWorldComponent.TimeOfDay.DAY.time);
@@ -367,8 +369,9 @@ public final class AddonSkills {
                 level.getServer().getTickCount() + AWAKEN_DAY_HOLD_TICKS,
                 () -> {
                     SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-                    if (gameWorld == null || !gameWorld.isRunning()) {
-                        return;   // 对局已结束：不要把下一局的天色也改掉
+                    if (gameWorld == null || !gameWorld.isRunning()
+                            || !java.util.Objects.equals(expectedRound, AddonRoundCleanup.roundId(level))) {
+                        return;   // 对局已结束或已切局：不要把下一局的天色也改掉
                     }
                     train.setTimeOfDay(SRETrainWorldComponent.TimeOfDay.NIGHT);
                     level.setDayTime(SRETrainWorldComponent.TimeOfDay.NIGHT.time);

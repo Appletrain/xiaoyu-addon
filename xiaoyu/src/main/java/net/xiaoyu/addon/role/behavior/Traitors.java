@@ -10,10 +10,10 @@ import net.xiaoyu.addon.network.TraitorListS2C;
 
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 「倒戈者」名单 —— 被万业真血拉起来的平民玩家。
@@ -41,7 +41,7 @@ import java.util.UUID;
  */
 public final class Traitors {
 
-    private static final Set<UUID> TRAITORS = new HashSet<>();
+    private static final Set<UUID> TRAITORS = ConcurrentHashMap.newKeySet();
 
     private Traitors() {
     }

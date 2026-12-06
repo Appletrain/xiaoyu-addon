@@ -106,14 +106,12 @@ public final class GaoxiaodiRoles {
         return RoleKey.of(GAOXIAODI_ID);
     }
 
-    /** 由 {@link AddonRoles#registerViaHabitrain} 调用。 */
+    /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        GAOXIAODI = registered;
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 高小弟注册完成（habitrain v2 托管）: {} "
-                        + "（警长阵营 / 彩蛋角色 / 绑定在荒上 / 三真剑）",
-                registered == null ? GAOXIAODI_ID : registered.identifier());
-        return registered;
+        SRERole staged = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 高小弟声明已提交（待 Core 事务提交）: {}",
+                staged == null ? GAOXIAODI_ID : staged.identifier());
+        return staged;
     }
 
     public static RoleDefinition definition() {
@@ -136,6 +134,7 @@ public final class GaoxiaodiRoles {
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
                         .needPlayerCount(NEED_PLAYER_COUNT)
+                        .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
@@ -195,8 +194,9 @@ public final class GaoxiaodiRoles {
                      */
                     @Override
                     public boolean canBuy(net.minecraft.world.entity.player.Player player) {
-                        if (player.getInventory().countItem(AddonItems.WANFA_TALISMAN)
-                                >= WanfaTalismanItem.MAX_INVENTORY) {
+                        int totalTalismans = player.getInventory().countItem(AddonItems.WANFA_TALISMAN)
+                                + player.getInventory().countItem(AddonItems.WANFA_TALISMAN_COPIED);
+                        if (totalTalismans >= WanfaTalismanItem.MAX_INVENTORY) {
                             setFailedMessage(net.minecraft.network.chat.Component
                                     .translatable("message.xiaoyu.gao_xiaodi.talisman_full")
                                     .withStyle(net.minecraft.ChatFormatting.RED));

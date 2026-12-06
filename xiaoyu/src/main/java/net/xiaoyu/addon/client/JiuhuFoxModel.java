@@ -2,6 +2,7 @@ package net.xiaoyu.addon.client;
 
 import net.minecraft.resources.ResourceLocation;
 import net.xiaoyu.addon.entity.JiuhuFoxEntity;
+import software.bernie.geckolib.animation.AnimationState;
 import software.bernie.geckolib.model.GeoModel;
 
 /**
@@ -22,6 +23,9 @@ public class JiuhuFoxModel extends GeoModel<JiuhuFoxEntity> {
     private static final ResourceLocation TEXTURE =
             ResourceLocation.fromNamespaceAndPath("xiaoyu", "textures/entity/jiuhu/jiuhu_fox.png");
 
+    private static final double MID_THROTTLE_DIST_SQR = 16.0D * 16.0D;
+    private static final double FAR_THROTTLE_DIST_SQR = 32.0D * 32.0D;
+
     @Override
     public ResourceLocation getModelResource(JiuhuFoxEntity animatable) {
         return MODEL;
@@ -35,5 +39,18 @@ public class JiuhuFoxModel extends GeoModel<JiuhuFoxEntity> {
     @Override
     public ResourceLocation getAnimationResource(JiuhuFoxEntity animatable) {
         return ANIMATION;
+    }
+
+    @Override
+    public void handleAnimations(JiuhuFoxEntity animatable, long instanceId,
+            AnimationState<JiuhuFoxEntity> animationState, float partialTick) {
+        float effectivePartialTick = partialTick;
+        double distSqr = animatable.getCameraDistanceSqr();
+        if (distSqr > FAR_THROTTLE_DIST_SQR) {
+            effectivePartialTick = 0.0F;
+        } else if (distSqr > MID_THROTTLE_DIST_SQR) {
+            effectivePartialTick = Math.round(partialTick * 2.0F) * 0.5F;
+        }
+        super.handleAnimations(animatable, instanceId, animationState, effectivePartialTick);
     }
 }

@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.event;
 
+import com.habitrain.core.api.EffectOwnershipApi;
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -22,11 +23,11 @@ import net.minecraft.world.item.ItemStack;
 import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.item.AddonItems;
 import net.xiaoyu.addon.role.catalog.AddonRoles;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 
 import net.xiaoyu.addon.role.action.AddonSkills;
 import net.xiaoyu.addon.role.action.TaiyuanSpawnMusic;
-import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.behavior.DisguiseNames;
 import net.xiaoyu.addon.role.behavior.FalseRealmManager;
 import net.xiaoyu.addon.role.behavior.GunDropGuard;
@@ -35,7 +36,6 @@ import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 import net.xiaoyu.addon.role.behavior.TraitorKillReward;
 import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
 import net.xiaoyu.addon.role.behavior.YouhunMechanics;
-import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
 import net.xiaoyu.addon.role.catalog.YouhunRoles;
 /**
  * 长虹仙的毒箭击杀（参考源 Mod 游侠 ELF 的实现，但不用 Mixin）+ 对局结束时的状态清理。
@@ -109,6 +109,7 @@ public final class AddonEvents {
         target.removeEffect(MobEffects.DARKNESS);
         target.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION,
                 BLESSING_NIGHT_VISION_TICKS, 0, false, false, true));
+        EffectOwnershipApi.claim(target, MobEffects.NIGHT_VISION, AddonRoundCleanup.OWNER_BLESSING);
     }
 
     public static void register() {
@@ -219,78 +220,48 @@ public final class AddonEvents {
                     BLESSING_NIGHT_VISION_TICKS, victim.getName().getString(), granted);
         });
 
-        // 对局结束（含大厅 / 结算后）时清除长虹仙的本局临时状态：
-        // 被动【鱼跃龙门】的跳跃效果 + 觉醒技【长虹贯日】的剩余时间，避免残留到下一局
+        // 合并公共 END_SERVER_TICK 扫描：单次判别对局运行态并依次维护长虹/太渊/游魂/妖姬与局末清扫
         ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (!AddonRoles.hasTrackedPassive()) {
-                return;
-            }
+            boolean anyRunning = false;
+            boolean checkPassive = AddonRoles.hasTrackedPassive();
             for (ServerLevel level : server.getAllLevels()) {
                 SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-                if (gameWorld != null && gameWorld.isRunning()) {
-                    continue; // 对局进行中：保留被动
-                }
-                for (ServerPlayer player : level.players()) {
-                    if (AddonRoles.clearRoundState(player)) {
-                        XiaoyuAddon.LOGGER.info("[鱼跃龙门] 对局已结束，已清除被动/觉醒状态 player={}",
-                                player.getName().getString());
+                boolean levelRunning = gameWorld != null && gameWorld.isRunning();
+                if (levelRunning) {
+                    anyRunning = true;
+                } else if (checkPassive) {
+                    for (ServerPlayer player : level.players()) {
+                        if (AddonRoles.clearRoundState(player)) {
+                            XiaoyuAddon.LOGGER.info("[鱼跃龙门] 对局已结束，已清除被动/觉醒状态 player={}",
+                                    player.getName().getString());
+                        }
                     }
                 }
             }
-        });
 
-        // 夺舍皮肤：对局结束后**必定复原**（用户 2026-10-22：实测结束后自己仍看到别人的皮肤）
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            boolean running = false;
-            for (ServerLevel level : server.getAllLevels()) {
-                SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-                if (gameWorld != null && gameWorld.isRunning()) {
-                    running = true;
-                    break;
-                }
-            }
-            net.xiaoyu.addon.role.behavior.SkinBorrow.restoreIfRoundOver(server, running);
-            // 夺舍假名：同一时机复原（准星 HUD 里显示的是宿主的名字）
-            net.xiaoyu.addon.role.behavior.DisguiseNames.restoreIfRoundOver(server, running);
-            // 职业漂移兜底：角色 tick 是按"当前职业"分发的，职业一换 TaiyuanRoles.tick
-            // 就不再执行 —— 所以每 tick 用全局循环补一刀（只在身上还有我们标记时动手）。
+            net.xiaoyu.addon.role.behavior.SkinBorrow.restoreIfRoundOver(server, anyRunning);
+            net.xiaoyu.addon.role.behavior.DisguiseNames.restoreIfRoundOver(server, anyRunning);
             net.xiaoyu.addon.role.behavior.TaiyuanMechanics.sweepLeakedState(server);
-            // 附身者是真旁观者：角色 tick 会不会分发给旁观者不确定，这里独立兜一次
             net.xiaoyu.addon.role.behavior.TaiyuanMechanics.maintainPossessions(server);
-            // 宿主禁言校准：附身中禁言、解除后立刻恢复
             net.xiaoyu.addon.role.behavior.TaiyuanMechanics.reconcileHostChat(server);
-            // 对局结束的统一清扫：太渊/游魂的附身残留（隐身/无敌/无碰撞/相机/缩小的体型）、
-            // 妖姬的动物形态、长虹仙的光环、夺舍皮肤、以及本模组挂过的所有效果。
-            // 为什么放在统一入口：旧写法只清「当前职业还是他」的人，换职业/刚阵亡/刚好脱离的
-            // 全会漏，用户实测「很多效果结束对局还会残留，语音连接就是一个」（2026-10-24）。
-            net.xiaoyu.addon.role.behavior.AddonRoundCleanup.tick(server, running);
-        });
-        // 游魂：**兜底清理**。游魂是独立角色，但以下情况 tick 不会再进来：
-        //   · 回合结束 / 回到大厅
-        //   · 职业被别的 mod 换掉
-        //   · 玩家死亡后被传送
-        // 只要身上还挂着游魂标记效果、却已经不是游魂角色，就把残留状态（隐身/相机/禁移）清干净。
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            for (ServerLevel level : server.getAllLevels()) {
-                SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-                boolean running = gameWorld != null && gameWorld.isRunning();
-                for (ServerPlayer player : level.players()) {
-                    if (!player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH)) {
-                        continue;
-                    }
-                    boolean stillWraith = running
-                            && net.xiaoyu.addon.role.catalog.YouhunRoles.isYouhun(gameWorld, player);
-                    if (!stillWraith) {
-                        net.xiaoyu.addon.role.behavior.YouhunMechanics.clear(player);
-                        XiaoyuAddon.LOGGER.info("[游魂] 兜底清理残留状态: {}",
-                                player.getName().getString());
-                    }
+            AddonRoundCleanup.tick(server, anyRunning);
+
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (!player.hasEffect(net.xiaoyu.addon.XiaoyuEffects.WRAITH)) {
+                    continue;
+                }
+                SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+                boolean stillWraith = gameWorld != null && gameWorld.isRunning()
+                        && net.xiaoyu.addon.role.catalog.YouhunRoles.isYouhun(gameWorld, player);
+                if (!stillWraith) {
+                    net.xiaoyu.addon.role.behavior.YouhunMechanics.clear(player);
+                    XiaoyuAddon.LOGGER.info("[游魂] 兜底清理残留状态: {}",
+                            player.getName().getString());
                 }
             }
-        });
 
-        // 妖姬：动物形态推进 + 黑雾/变形状态收尾。每 tick 只在有变形者时才做事。
-        ServerTickEvents.END_SERVER_TICK.register(YaqiEvents::tickAnimals);
+            YaqiEvents.tickAnimals(server);
+        });
 
         XiaoyuAddon.LOGGER.info("[xiaoyu] 事件注册完成: 毒箭击杀（死因 {}）+ 对局结束状态清理",
                 POISON_ARROW_DEATH_REASON);

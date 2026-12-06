@@ -12,7 +12,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.util.LinkedList;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * 倒戈者的击杀不再计入官方的「友军击杀」统计（{@code PlayerStats#totalTeamKills} 与按职业的那份）。
@@ -39,27 +40,29 @@ public abstract class TraitorTeamKillStatMixin {
 
     /** 本次 killPlayer 的凶手；允许 null（环境伤害/自然死亡）。嵌套调用用栈保存。 */
     @Unique
-    private static final LinkedList<Player> XIAOYU_KILL_STACK = new LinkedList<>();
+    private static final ThreadLocal<List<Player>> XIAOYU_KILL_STACK = ThreadLocal.withInitial(ArrayList::new);
 
     /** 本次 killPlayer 的受害者（与凶手栈同进同出）：平民杀倒戈者也不该给凶手记「友军击杀」。 */
     @Unique
-    private static final LinkedList<Player> XIAOYU_VICTIM_STACK = new LinkedList<>();
+    private static final ThreadLocal<List<Player>> XIAOYU_VICTIM_STACK = ThreadLocal.withInitial(ArrayList::new);
 
     @Inject(method = "killPlayer", at = @At("HEAD"))
     private void xiaoyu$pushKiller(Player victim, boolean spawnBody, Player killer, ResourceLocation deathReason,
             boolean forceDeath, CallbackInfo ci) {
-        XIAOYU_KILL_STACK.addFirst(killer);
-        XIAOYU_VICTIM_STACK.addFirst(victim);
+        XIAOYU_KILL_STACK.get().add(killer);
+        XIAOYU_VICTIM_STACK.get().add(victim);
     }
 
     @Inject(method = "killPlayer", at = @At("RETURN"))
     private void xiaoyu$popKiller(Player victim, boolean spawnBody, Player killer, ResourceLocation deathReason,
             boolean forceDeath, CallbackInfo ci) {
-        if (!XIAOYU_KILL_STACK.isEmpty()) {
-            XIAOYU_KILL_STACK.removeFirst();
+        List<Player> killStack = XIAOYU_KILL_STACK.get();
+        if (!killStack.isEmpty()) {
+            killStack.remove(killStack.size() - 1);
         }
-        if (!XIAOYU_VICTIM_STACK.isEmpty()) {
-            XIAOYU_VICTIM_STACK.removeFirst();
+        List<Player> victimStack = XIAOYU_VICTIM_STACK.get();
+        if (!victimStack.isEmpty()) {
+            victimStack.remove(victimStack.size() - 1);
         }
     }
 
@@ -91,11 +94,13 @@ public abstract class TraitorTeamKillStatMixin {
      */
     @Unique
     private static boolean xiaoyu$isTraitorInvolved() {
-        Player killer = XIAOYU_KILL_STACK.peekFirst();
+        List<Player> killStack = XIAOYU_KILL_STACK.get();
+        Player killer = killStack.isEmpty() ? null : killStack.get(killStack.size() - 1);
         if (killer != null && Traitors.isTraitor(killer.getUUID())) {
             return true;
         }
-        Player victim = XIAOYU_VICTIM_STACK.peekFirst();
+        List<Player> victimStack = XIAOYU_VICTIM_STACK.get();
+        Player victim = victimStack.isEmpty() ? null : victimStack.get(victimStack.size() - 1);
         return victim != null && Traitors.isTraitor(victim.getUUID());
     }
 }

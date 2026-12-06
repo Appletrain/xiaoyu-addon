@@ -23,8 +23,9 @@ import net.xiaoyu.addon.role.state.TaiyuanRoleData;
  * <tr><th>状态</th><th>按 G</th></tr>
  * <tr><td>{@code NORMAL} / {@code REALM_LOCK}</td><td>标记身前 2 格内的一名玩家</td></tr>
  * <tr><td>{@code POSSESSING}</td><td>主动脱离附身 → 进入里世界</td></tr>
+ * <tr><td>{@code REALM}</td><td>提前结束里世界（实际由客户端 {@code TaiyuanControlKeys} 抢先发脱离包）</td></tr>
  * <tr><td>{@code NORMAL} + 按住 Shift + 能量 ≥ 300</td><td>释放大招【疯魔】</td></tr>
- * <tr><td>其它</td><td>无效（游魂/里世界禁止一切技能）</td></tr>
+ * <tr><td>其它</td><td>无效（游魂禁止一切技能）</td></tr>
  * </table>
  *
  * <p>⚠️ Shift+G 没有新增键位：SRE 的技能请求只带"按了技能键"，服务端自己读
@@ -106,10 +107,8 @@ public final class TaiyuanSkills {
                 yield false;
             }
             case REALM -> {
-                player.displayClientMessage(
-                        net.minecraft.network.chat.Component.translatable(
-                                "message.xiaoyu.taiyuan.no_skill_in_realm"), true);
-                yield false;
+                TaiyuanMechanics.endRealm(player, data);
+                yield true;
             }
         };
     }

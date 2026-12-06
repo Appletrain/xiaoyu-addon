@@ -30,8 +30,9 @@ import org.spongepowered.asm.mixin.injection.Redirect;
  * 还要调 {@code ProgressionDataManager.onRoundQuestFinished} 与 {@code role.onFinishQuest}（角色自己的任务钩子），
  * 整段取消会把这两件一起吞掉。只改这一次 {@code addToBalance} 调用，其余流程原样保留。
  *
- * <p>注意不要顺手把同方法里杀手分支那个 {@code addToBalance} 也重定向了 —— 它在 lambda 体里，
- * 编译后是另一个合成方法，本 Mixin 注入点只覆盖方法本体，碰不到它。
+ * <p>注意：{@code star_rail_express} 5.0.0 将杀手分红的 {@code forEach} lambda 展开成了同方法内的普通 {@code for} 循环，
+ * 方法体内共有两次 {@code addToBalance(I)V} 调用；必须显式限定 {@code ordinal = 0}，
+ * 只拦截本人那一次，不误伤循环内给场上杀手发放的 {@code killerTaskIncome}。
  */
 @Mixin(RoleMethodDispatcher.class)
 public class TraitorTaskRewardMixin {
@@ -41,7 +42,8 @@ public class TraitorTaskRewardMixin {
 
     @Redirect(method = "callOnFinishQuest(Lnet/minecraft/world/entity/player/Player;Ljava/lang/String;IZ)V",
             at = @At(value = "INVOKE",
-                    target = "Lio/wifi/starrailexpress/cca/SREPlayerShopComponent;addToBalance(I)V"))
+                    target = "Lio/wifi/starrailexpress/cca/SREPlayerShopComponent;addToBalance(I)V",
+                    ordinal = 0))
     private static void xiaoyu$traitorTaskIncome(SREPlayerShopComponent shop, int amount, Player player,
                                                  String quest, int taskStreak, boolean isParallelTask) {
         if (!(player instanceof ServerPlayer) || !Traitors.isTraitor(player)) {

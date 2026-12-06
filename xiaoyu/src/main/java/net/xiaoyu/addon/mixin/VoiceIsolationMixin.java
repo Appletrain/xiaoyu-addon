@@ -124,8 +124,9 @@ public class VoiceIsolationMixin {
         VoicechatServerApi api = event.getVoicechat();
         ServerPlayer partner = sender.getServer() == null ? null
                 : sender.getServer().getPlayerList().getPlayer(partnerId);
-        if (partner == null) {
-            return;   // 对方不在线：这条语音谁也不发
+        if (partner == null || sender.level() != partner.level()
+                || !GameUtils.isGameRunning(sender.level())) {
+            return;   // 对方不在线、跨维度或不在运行中对局：取消广播且不转发
         }
         VoicechatConnection partnerConnection = api.getConnectionOf(partnerId);
         if (partnerConnection != null && partnerConnection.isInstalled()

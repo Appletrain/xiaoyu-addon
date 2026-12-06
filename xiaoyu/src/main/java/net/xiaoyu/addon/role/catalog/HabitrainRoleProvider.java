@@ -4,6 +4,7 @@ import com.habitrain.core.api.role.v2.RoleExtensionEntrypoint;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import net.xiaoyu.addon.XiaoyuAddon;
 
+import net.xiaoyu.addon.role.action.AddonSkills;
 /**
  * 哈比列车核心（habitrain_core）角色扩展 API v2 的 **common provider**。
  *
@@ -15,26 +16,20 @@ import net.xiaoyu.addon.XiaoyuAddon;
  * {@link #register(RoleExtensionRegistrar)}；我们必须**在回调参数 registrar 上**声明角色，
  * 不能自己去碰 {@code TMMRoles}（Core 内部会替我们调用 {@code TMMRoles.registerRole}）。
  *
- * <h2>时序（一手核对 habitrain_core-2.0.25 字节码）</h2>
- * <pre>
- * Fabric 主入口点按序调用 → com.habitrain.core.HabiTrainCore.onInitialize():
- *   ...
- *   invokedynamic → CoreLifecycleScope.run(() -&gt; RoleExtensionApi.loadProviders())   // ★ 发现并回调本类
- *   ...
- *   RoleExtensionRegistry.init()        // 建 registry
- * </pre>
- * 结论：**本类的 register() 一定晚于 {@code XiaoyuAddon.onInitialize()}**，
- * 所以 {@link AddonRoles#definition()} 里可以安全读取 onInitialize 阶段准备好的
- * 物品/音效/技能定义（它们已经在前面几步注册完毕）。
+ * <h2>初始化与事务时序</h2>
+ * <p>Fabric 通常按依赖序在 {@code XiaoyuAddon.onInitialize()} 之前或之后初始化
+ * {@code habitrain_core}，而在集成服/专用服上 Core 往往先于 {@code XiaoyuAddon.onInitialize()}
+ * 回调本 {@link #register}（此时物品/音效已注册或 {@code AddonSkills} 通过懒初始化补齐定义）。</p>
  *
- * <h2>硬性约束（照 SKILL.md 第 4 节，逐条核对过）</h2>
+ * <h2>硬性约束</h2>
  * <ol>
+ * <li>本方法在 Core 的 {@code ProviderRegistrationTransaction} 事务中执行，<b>只做纯声明</b>（调用
+ *     {@code registrar.add(RoleDefinition)}），严禁写入全局职业引用、绑定伴生关系或写配置文件，
+ *     避免事务回滚后留下半初始化状态；</li>
+ * <li>全局引用绑定、伴生关系挂载、{@code spawninfo} 补写与技能完整性冒烟校验统一在 Core 事务
+ *     提交后通过 {@link AddonRoles#bindCommittedRolesIfReady(String)} 幂等完成；</li>
  * <li>只使用回调参数提供的 registrar，绝不调用全局 {@code RoleExtensionApi.instance().registrar()}；</li>
- * <li>本回调批次是**事务**：抛出异常会让整批回滚，且诊断里不一定留下 INVALID 行 ——
- * 所以这里不 catch 任何异常，让问题暴露；</li>
- * <li>注册期**只做声明**，不执行实际玩法副作用（本类只是构造 RoleDefinition 对象）；</li>
- * <li>provider 类必须有 public 无参构造器，且**不能**在构造器/静态初始化里调运行时客户端 API。
- * 本类的构造器为空，{@link #requiresClient()} 返回 false（长虹仙没有受管客户端界面/皮肤声明）。</li>
+ * <li>provider 类必须有 public 无参构造器，{@link #requiresClient()} 返回 false。</li>
  * </ol>
  *
  * <h2>关于 requiresClient()</h2>
@@ -57,8 +52,7 @@ public final class HabitrainRoleProvider implements RoleExtensionEntrypoint {
 
     @Override
     public void register(RoleExtensionRegistrar registrar) {
-        XiaoyuAddon.LOGGER.info("[xiaoyu] habitrain v2 provider 回调开始：声明角色 {}",
-                AddonRoles.CHANGHONG_XIAN_ID);
+        XiaoyuAddon.LOGGER.info("[xiaoyu] habitrain v2 provider 回调开始：纯声明 8 个角色扩展（等待 Core 事务提交）");
         AddonRoles.registerViaHabitrain(registrar);
     }
 }

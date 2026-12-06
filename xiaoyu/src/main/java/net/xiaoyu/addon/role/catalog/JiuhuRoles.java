@@ -78,13 +78,12 @@ public final class JiuhuRoles {
     private JiuhuRoles() {
     }
 
-    /** 由 {@link AddonRoles#registerViaHabitrain} 调用。 */
+    /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        JIUHU = registered;
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 酒狐注册完成（habitrain v2 托管）: {} （平民 / 喂食认主 / 墓碑复活）",
-                registered == null ? JIUHU_ID : registered.identifier());
-        return registered;
+        SRERole staged = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 酒狐声明已提交（待 Core 事务提交）: {}",
+                staged == null ? JIUHU_ID : staged.identifier());
+        return staged;
     }
 
     public static RoleDefinition definition() {
@@ -105,6 +104,7 @@ public final class JiuhuRoles {
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
                         .needPlayerCount(NEED_PLAYER_COUNT)
+                        .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
@@ -141,9 +141,13 @@ public final class JiuhuRoles {
                 .setDefaultMax(1);
     }
 
-    /** 该玩家现在是不是酒狐。 */
+    /** 该玩家现在是不是酒狐（按 identifier 判定，兼容客户端倒戈者显示副本）。 */
     public static boolean isJiuhu(SREGameWorldComponent game, Player player) {
-        return JIUHU != null && game != null && player != null && game.isRole(player, JIUHU);
+        if (game == null || player == null) {
+            return false;
+        }
+        SRERole role = game.getRole(player);
+        return role != null && JIUHU_ID.equals(role.identifier());
     }
 
     /**
@@ -173,9 +177,11 @@ public final class JiuhuRoles {
      * ② 缓存刷新自己（{@code tickPresence}）——它不能用带早退的版本，否则永远刷不出 true。
      */
     public static boolean isJiuhuClient(Player player) {
-        return JIUHU != null && player != null
-                && io.wifi.starrailexpress.client.SREClient.gameComponent != null
-                && io.wifi.starrailexpress.client.SREClient.gameComponent.getRole(player) == JIUHU;
+        if (player == null || io.wifi.starrailexpress.client.SREClient.gameComponent == null) {
+            return false;
+        }
+        SRERole role = io.wifi.starrailexpress.client.SREClient.gameComponent.getRole(player);
+        return role != null && JIUHU_ID.equals(role.identifier());
     }
 
     /** 客户端每 tick 刷新「本层有没有酒狐」，见 {@link #clientHasFox}。 */

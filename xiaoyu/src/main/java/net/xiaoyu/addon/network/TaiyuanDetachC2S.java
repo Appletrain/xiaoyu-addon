@@ -7,13 +7,43 @@ import net.minecraft.resources.ResourceLocation;
 import net.xiaoyu.addon.XiaoyuAddon;
 
 /**
- * 客户端 → 服务端：附身中按 G **主动脱离**，进入里世界。
+ * 客户端 → 服务端：太渊上卿附身中按 G 主动脱离进入里世界，或在里世界中按 G（/可选退出键）提前结束里世界。
  *
- * <p>为什么要单独一个包：附身现在是真正的旁观者，官方技能链对旁观者会直接 return，
- * 原来的「G 走角色技能」这条路在附身期间不一定还能触发。所以脱离改成自己的按键 + 自己的包，
- * 不依赖技能分发。服务端仍然做全部权威校验（是不是太渊、是不是在附身中）。
+ * <p>为什么要单独一个包：
+ * <ul>
+ *   <li>附身是真正的旁观者，官方技能链对旁观者会直接 return；</li>
+ *   <li>里世界挂有 {@code SKILL_BANED}，官方技能链与客户端 {@code MobEffectKeyMixin} 都会拦截技能键。</li>
+ * </ul>
+ * 携带显式 {@link Action}（脱离进里世界 / 退出里世界），服务端按当前状态严格校验，
+ * 避免网络延迟下连续按 G 时把刚进入的 15 秒里世界误取消。
  */
-public record TaiyuanDetachC2S() implements CustomPacketPayload {
+public record TaiyuanDetachC2S(Action action) implements CustomPacketPayload {
+
+    public enum Action {
+        /** 附身中按 G：主动脱离附身并进入 15 秒里世界。 */
+        DETACH_TO_REALM(0),
+        /** 里世界中按 G（或玩家自绑的里世界退出键）：提前结束里世界。 */
+        EXIT_REALM(1);
+
+        private final int wireId;
+
+        Action(int wireId) {
+            this.wireId = wireId;
+        }
+
+        public int wireId() {
+            return wireId;
+        }
+
+        public static Action fromWireId(int wireId) {
+            for (Action value : values()) {
+                if (value.wireId == wireId) {
+                    return value;
+                }
+            }
+            return null;
+        }
+    }
 
     public static final ResourceLocation PAYLOAD_ID = XiaoyuAddon.id("taiyuan_detach");
 
@@ -21,7 +51,9 @@ public record TaiyuanDetachC2S() implements CustomPacketPayload {
             new CustomPacketPayload.Type<>(PAYLOAD_ID);
 
     public static final StreamCodec<RegistryFriendlyByteBuf, TaiyuanDetachC2S> CODEC =
-            StreamCodec.unit(new TaiyuanDetachC2S());
+            StreamCodec.of(
+                    (buf, payload) -> buf.writeVarInt(payload.action() == null ? -1 : payload.action().wireId()),
+                    buf -> new TaiyuanDetachC2S(Action.fromWireId(buf.readVarInt())));
 
     @Override
     public CustomPacketPayload.Type<? extends CustomPacketPayload> type() {

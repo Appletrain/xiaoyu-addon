@@ -1,7 +1,8 @@
 {
-  "required": false,
+  "required": true,
   "minVersion": "0.8",
   "package": "net.xiaoyu.addon.mixin",
+  "plugin": "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
     "VoiceIsolationMixin",

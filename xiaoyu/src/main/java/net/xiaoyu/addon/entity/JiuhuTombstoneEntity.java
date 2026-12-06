@@ -4,9 +4,12 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
 import net.minecraft.server.level.ServerEntity;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.Level;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
+import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 import software.bernie.geckolib.animatable.GeoAnimatable;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -14,7 +17,6 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.UUID;
 
-import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 /**
  * 酒狐的墓碑（设计文档 D 段 / m00536「墓碑走 A」）。
  *
@@ -53,6 +55,16 @@ public class JiuhuTombstoneEntity extends Entity implements GeoAnimatable {
     }
 
     // ---------- 数据 ----------
+
+    private UUID roundId;
+
+    public UUID getRoundId() {
+        return roundId;
+    }
+
+    public void setRoundId(UUID roundId) {
+        this.roundId = roundId;
+    }
 
     public UUID getOwnerId() {
         return ownerId;
@@ -94,6 +106,7 @@ public class JiuhuTombstoneEntity extends Entity implements GeoAnimatable {
             this.masterId = tag.getUUID(TAG_MASTER);
         }
         this.ownerName = tag.getString(TAG_OWNER_NAME);
+        this.roundId = tag.hasUUID("Round") ? tag.getUUID("Round") : null;
     }
 
     @Override
@@ -105,6 +118,9 @@ public class JiuhuTombstoneEntity extends Entity implements GeoAnimatable {
             tag.putUUID(TAG_MASTER, this.masterId);
         }
         tag.putString(TAG_OWNER_NAME, getOwnerName());
+        if (roundId != null) {
+            tag.putUUID("Round", roundId);
+        }
     }
 
     @Override
@@ -139,8 +155,21 @@ public class JiuhuTombstoneEntity extends Entity implements GeoAnimatable {
         return distanceSqr < 65536.0D;   // 256 格内都画
     }
 
-    // 注：普通 Entity 的 checkDespawn() 是空实现（只有 Mob 才按期清除），
-    // 所以墓碑天生不会被自然清除，不需要额外覆写。
+    // 注：普通 Entity 的 checkDespawn() 是空实现，所以额外在 tick 里校验所属回合令牌与主人失效标记，
+    // 防止跨局/崩溃恢复/重连或主人失踪时的区块重载残留墓碑。
+    @Override
+    public void tick() {
+        super.tick();
+        if (!this.level().isClientSide() && this.level() instanceof ServerLevel serverLevel) {
+            if (this.tickCount == 1 || this.tickCount % 20 == 0) {
+                UUID liveRound = AddonRoundCleanup.roundId(serverLevel);
+                if (liveRound == null || !liveRound.equals(this.roundId)
+                        || JiuhuMechanics.isTombstoneInvalidated(this.getUUID())) {
+                    this.discard();
+                }
+            }
+        }
+    }
 
     // ---------- GeoAnimatable（静态模型，无控制器） ----------
 

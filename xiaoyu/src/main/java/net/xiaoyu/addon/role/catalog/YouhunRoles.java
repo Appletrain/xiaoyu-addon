@@ -52,14 +52,12 @@ public final class YouhunRoles {
         return RoleKey.of(YOUHUN_ID);
     }
 
-    /** 由 {@link AddonRoles#registerViaHabitrain} 调用。 */
+    /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        YOUHUN = registered;
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 游魂注册完成（habitrain v2 托管）: {} "
-                + "（杀手阵营 / 不可随机 / 15s / 附身夺舍）",
-                registered == null ? YOUHUN_ID : registered.identifier());
-        return registered;
+        SRERole staged = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 游魂声明已提交（待 Core 事务提交）: {}",
+                staged == null ? YOUHUN_ID : staged.identifier());
+        return staged;
     }
 
     public static RoleDefinition definition() {
@@ -80,6 +78,9 @@ public final class YouhunRoles {
                 // 刷新：**永不随机生成**（数量 0；同时工厂里禁掉 canBeRandomed）
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(0)
+                        .enableChance(-1)
+                        .needPlayerCount(-1)
+                        .maxPlayerCount(-1)
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()

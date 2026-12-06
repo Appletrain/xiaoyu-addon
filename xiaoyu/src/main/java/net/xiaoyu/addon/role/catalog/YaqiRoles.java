@@ -113,17 +113,15 @@ public final class YaqiRoles {
     }
 
     /**
-     * 由 {@link AddonRoles#registerViaHabitrain} 调用 —— 声明妖姬这个角色。
+     * 由 {@link AddonRoles#registerViaHabitrain} 调用 —— 仅向事务提交角色声明，不提前写入静态引用。
      *
-     * @return 注册后的 {@link SRERole}（Core 返回）
+     * @return 事务暂存的 {@link SRERole}
      */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        YAQI = registered;
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 妖姬注册完成（habitrain v2 托管）: {} "
-                        + "（杀手阵营 / 能力①变形 90s / 能力②黑雾 100s / 商店含妖姬领域 {}）",
-                registered == null ? YAQI_ID : registered.identifier(), YaqiShop.DOMAIN_PRICE);
-        return registered;
+        SRERole staged = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 妖姬声明已提交（待 Core 事务提交）: {}（商店含妖姬领域 {}）",
+                staged == null ? YAQI_ID : staged.identifier(), YaqiShop.DOMAIN_PRICE);
+        return staged;
     }
 
     /**
@@ -153,6 +151,8 @@ public final class YaqiRoles {
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
+                        .needPlayerCount(-1)
+                        .maxPlayerCount(-1)
                         .build())
                 // ---------- 兼容性：看得见金币、可被随机、不设地图限制 ----------
                 .compatibility(RoleCompatibilityProfile.builder()

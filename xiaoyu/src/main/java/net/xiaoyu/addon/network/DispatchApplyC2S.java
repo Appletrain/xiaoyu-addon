@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.network;
 
+import io.netty.handler.codec.DecoderException;
+import io.netty.handler.codec.EncoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -16,6 +18,8 @@ import java.nio.charset.StandardCharsets;
  */
 public record DispatchApplyC2S(String json) implements CustomPacketPayload {
 
+    public static final int MAX_BYTES = 24 * 1024;
+
     public static final ResourceLocation PAYLOAD_ID = XiaoyuAddon.id("dispatch_apply");
 
     public static final CustomPacketPayload.Type<DispatchApplyC2S> ID =
@@ -24,12 +28,20 @@ public record DispatchApplyC2S(String json) implements CustomPacketPayload {
     public static final StreamCodec<RegistryFriendlyByteBuf, DispatchApplyC2S> CODEC =
             StreamCodec.of(
                     (buffer, payload) -> {
-                        byte[] bytes = payload.json().getBytes(StandardCharsets.UTF_8);
+                        String raw = payload == null || payload.json() == null ? "{}" : payload.json();
+                        byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
+                        if (bytes.length <= 0 || bytes.length > MAX_BYTES) {
+                            throw new EncoderException("Dispatch submission exceeds the byte limit");
+                        }
                         buffer.writeVarInt(bytes.length);
                         buffer.writeBytes(bytes);
                     },
                     buffer -> {
-                        byte[] bytes = new byte[buffer.readVarInt()];
+                        int length = buffer.readVarInt();
+                        if (length <= 0 || length > MAX_BYTES || length != buffer.readableBytes()) {
+                            throw new DecoderException("Invalid dispatch submission length");
+                        }
+                        byte[] bytes = new byte[length];
                         buffer.readBytes(bytes);
                         return new DispatchApplyC2S(new String(bytes, StandardCharsets.UTF_8));
                     });

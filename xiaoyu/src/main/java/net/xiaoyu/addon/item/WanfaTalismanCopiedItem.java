@@ -1,6 +1,8 @@
 package net.xiaoyu.addon.item;
 
+import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.api.SRERole;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -90,6 +92,9 @@ public class WanfaTalismanCopiedItem extends Item {
         if (!(player instanceof ServerPlayer caster)) {
             return InteractionResultHolder.pass(player.getItemInHand(hand));
         }
+        if (!GameUtils.isPlayerAliveAndSurvival(caster) || MatchRestStateApi.isResting(caster)) {
+            return InteractionResultHolder.pass(caster.getItemInHand(hand));
+        }
         if (blockedByCooldown(caster, true)) {
             return InteractionResultHolder.pass(caster.getItemInHand(hand));
         }
@@ -103,10 +108,18 @@ public class WanfaTalismanCopiedItem extends Item {
         // 文本类技能（电报员 / 广播员）需要玩家输入内容：接一条聊天消息当参数，
         // 这条消息不会进公共聊天（见 WanfaChatCast）。
         if (InheritedSkills.needsText(roleId)) {
-            WanfaChatCast.expect(caster, roleId, hand);
+            String token = ensureToken(stack);
+            int expectedSlot = hand == InteractionHand.MAIN_HAND ? caster.getInventory().selected : -1;
+            WanfaChatCast.expect(caster,
+                    sender -> isSameHeldInstance(sender, hand, expectedSlot, stack, roleId, token)
+                            && !blockedByCooldown(sender, false) && !SafeTimeGuard.isBanned(sender),
+                    (sender, text) -> cast(sender, roleId, hand, expectedSlot, stack, token, text),
+                    "message.xiaoyu.gao_xiaodi.talisman_need_text");
             return InteractionResultHolder.pass(stack);
         }
-        cast(caster, roleId, hand, null);
+        String token = readToken(stack);
+        int expectedSlot = hand == InteractionHand.MAIN_HAND ? caster.getInventory().selected : -1;
+        cast(caster, roleId, hand, expectedSlot, stack, token, null);
         return InteractionResultHolder.pass(caster.getItemInHand(hand));
     }
 
@@ -115,35 +128,32 @@ public class WanfaTalismanCopiedItem extends Item {
      *
      * @param text 文本类技能的消息内容；非文本技能传 {@code null}
      */
-    public static void cast(ServerPlayer caster, ResourceLocation roleId, InteractionHand hand, String text) {
-        // 文本类技能是「先接一条聊天、再由聊天回调调进来」，那条路径绕过了 use() 的入口，
-        // 所以冷却必须在这里再判一次，否则打完电报还能立刻再放一张。
-        if (blockedByCooldown(caster, true)) {
+    private static void cast(ServerPlayer caster, ResourceLocation roleId, InteractionHand hand,
+                             int expectedSlot, ItemStack stack, String token, String text) {
+        if (!isSameHeldInstance(caster, hand, expectedSlot, stack, roleId, token)
+                || blockedByCooldown(caster, true)) {
             return;
         }
         InheritedSkills.Outcome outcome = InheritedSkills.cast(caster, roleId, text);
         XiaoyuAddon.LOGGER.info("[xiaoyu] 万法符施放：{} 技能={} 结果={}", caster.getName().getString(), roleId,
                 outcome.result());
 
-        ItemStack stack = caster.getItemInHand(hand);
         switch (outcome.result()) {
             case SUCCESS -> {
-                // 开关型技能（咸鱼晒太阳）：这张符**不消耗、不进冷却** ——
-                // 否则「躺下」那一下就把符用掉了，起身时手里没东西可右键。
-                // 官方管线对 toggleable 也是「冷却中仍可施放（用于关闭）」，这里对齐同一语义。
                 if (outcome.toggle()) {
                     caster.displayClientMessage(Component.translatable(
                             "message.xiaoyu.gao_xiaodi.talisman_toggled",
                             InheritedSkills.displayName(roleId)).withStyle(ChatFormatting.GRAY), true);
                     return;
                 }
-                // 冷却取「这次实际施放的那个技能」的值：多技能职业每次随机一个
                 int cooldown = outcome.cooldownTicks() > 0
                         ? outcome.cooldownTicks()
                         : InheritedSkills.cooldownTicks(roleId);
                 caster.getCooldowns().addCooldown(AddonItems.WANFA_TALISMAN_COPIED, cooldown);
                 READY_AT.put(caster.getUUID(), caster.level().getGameTime() + cooldown);
                 stack.shrink(1);
+                caster.getInventory().setChanged();
+                caster.containerMenu.broadcastChanges();
                 caster.displayClientMessage(Component.translatable("message.xiaoyu.gao_xiaodi.talisman_used",
                         cooldown / 20).withStyle(ChatFormatting.GRAY), true);
             }
@@ -154,6 +164,42 @@ public class WanfaTalismanCopiedItem extends Item {
                     Component.translatable("message.xiaoyu.gao_xiaodi.talisman_failed")
                             .withStyle(ChatFormatting.RED), true);
         }
+    }
+
+    private static boolean isSameHeldInstance(ServerPlayer caster, InteractionHand hand, int expectedSlot,
+                                              ItemStack stack, ResourceLocation roleId, String expectedToken) {
+        if (caster == null || stack == null || stack.isEmpty()) {
+            return false;
+        }
+        if (hand == InteractionHand.MAIN_HAND && caster.getInventory().selected != expectedSlot) {
+            return false;
+        }
+        ItemStack held = caster.getItemInHand(hand);
+        if (held != stack || !isCopiedTalisman(held, roleId)) {
+            return false;
+        }
+        return expectedToken == null || expectedToken.isEmpty() || expectedToken.equals(readToken(held));
+    }
+
+    private static String ensureToken(ItemStack stack) {
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        String existing = tag.getString(WanfaTalismanItem.TAG_TOKEN);
+        if (existing != null && !existing.isEmpty()) {
+            return existing;
+        }
+        String created = java.util.UUID.randomUUID().toString();
+        tag.putString(WanfaTalismanItem.TAG_TOKEN, created);
+        stack.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+        return created;
+    }
+
+    private static String readToken(ItemStack stack) {
+        CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
+        return tag.getString(WanfaTalismanItem.TAG_TOKEN);
+    }
+
+    private static boolean isCopiedTalisman(ItemStack stack, ResourceLocation roleId) {
+        return !stack.isEmpty() && stack.is(AddonItems.WANFA_TALISMAN_COPIED) && roleId.equals(readRoleId(stack));
     }
 
     /** 对局结束清理：这张表的 key 是玩家 UUID，跨局留着会把上一局的冷却带到下一局。 */

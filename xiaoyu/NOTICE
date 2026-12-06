@@ -1,0 +1,31 @@
+Xiaoyu Addon (mod id: xiaoyu) — Notices & Third-Party License Information
+=========================================================================
+
+1. Source Code License
+----------------------
+Unless explicitly stated otherwise below, the Java source code and mod
+implementation of Xiaoyu Addon are licensed under the GNU Lesser General Public
+License v3.0 (LGPL-3.0). See `LICENSE` (LGPL-3.0 Additional Permissions) and
+`COPYING` (GNU GPL v3.0).
+
+2. Third-Party Media & Asset Notices (Not Relicensed Under LGPL-3.0)
+--------------------------------------------------------------------
+The following bundled resource assets are subject to their respective upstream
+terms and licenses rather than LGPL-3.0:
+
+a) Jiuhu Fox Voice Clips (`assets/xiaoyu/sounds/jiuhu/*.ogg`)
+   - Origin: LittleMaid_PEKO (<https://booth.pm/ja/items/1903163>)
+   - Required Attribution: Voice: 秋野かえで (LittleMaid_PEKO) / tamemaru
+   - Terms: Embedding into custom Minecraft mods and derivative adaptations are
+     permitted; redistributing the full voice pack as a standalone archive or
+     claiming original authorship is prohibited.
+
+b) Jiuhu Fox Model, Animation & Textures
+   (`assets/xiaoyu/geo/entity/jiuhu_fox.geo.json`,
+    `assets/xiaoyu/animations/entity/jiuhu_fox.animation.json`,
+    `assets/xiaoyu/textures/entity/jiuhu_fox.png`)
+   - Origin: Touhou Little Maid custom resource pack (`winefox`)
+   - License: Creative Commons Attribution-NonCommercial-ShareAlike 4.0
+     International (CC BY-NC-SA 4.0)
+   - Terms: Attribution, Non-Commercial, ShareAlike
+     (<https://creativecommons.org/licenses/by-nc-sa/4.0/>).

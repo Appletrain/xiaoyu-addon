@@ -1,5 +1,11 @@
 package net.xiaoyu.addon.role.behavior;
 
+import com.habitrain.core.api.EffectOwnershipApi;
+import com.habitrain.core.api.MatchRestStateApi;
+import com.habitrain.core.api.role.v2.RoleChangeApi;
+import com.habitrain.core.api.role.v2.RoleChangeCause;
+import com.habitrain.core.api.role.v2.RoleChangeResult;
+import com.habitrain.core.api.role.v2.RoleKey;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -12,6 +18,7 @@ import net.minecraft.network.protocol.game.ClientboundSetCameraPacket;
 import net.minecraft.network.protocol.game.ClientboundSetSubtitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitleTextPacket;
 import net.minecraft.network.protocol.game.ClientboundSetTitlesAnimationPacket;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
@@ -90,12 +97,19 @@ public final class YouhunMechanics {
             XiaoyuAddon.LOGGER.error("[游魂] 角色未注册成功（YOUHUN == null），无法切换职业！");
             return;
         }
-        // ⚠️ 用**官方**换职业入口（失忆者同款），它会把旧职业清理、触发事件、再挂上新职业。
-        //    直接 game.setRoles(...) 只改世界组件的表，玩家侧的初始化不会跑。
+        // 统一通过 Core 角色变更事务切换到游魂，保证职业转换账本与清理一致
+        RoleChangeResult roleResult;
         try {
-            org.agmas.noellesroles.utils.RoleUtils.changeRole(player, YouhunRoles.YOUHUN);
+            roleResult = RoleChangeApi.instance().transform(
+                    player, YouhunRoles.key(), RoleChangeCause.CONVERSION);
         } catch (Throwable t) {
-            XiaoyuAddon.LOGGER.error("[游魂] changeRole 失败: {}", t.toString());
+            XiaoyuAddon.LOGGER.error("[游魂] RoleChangeApi.transform 异常: {}", t.toString());
+            return;
+        }
+        if (roleResult == null || !roleResult.success()) {
+            XiaoyuAddon.LOGGER.error("[游魂] 切换游魂失败: {}",
+                    roleResult == null ? "null" : roleResult.message());
+            return;
         }
         XiaoyuAddon.LOGGER.info("[游魂] 切换职业: {} → 游魂（当前判定={}）",
                 player.getName().getString(),
@@ -125,18 +139,21 @@ public final class YouhunMechanics {
 
     /** 游魂的持续状态：隐身 + 连杀手同伙也看不见 + 禁言 + 禁技能。 */
     private static void applyWraithLook(ServerPlayer player, int ticks) {
+        AddonRoundCleanup.markBodyFlagsOwned(player);
         player.setInvisible(true);
         player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY,
                 ticks, 0, false, false, false));
+        EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YOUHUN);
         player.addEffect(new MobEffectInstance(XiaoyuEffects.HIDDEN,
                 ticks, 0, false, false, false));
         player.addEffect(new MobEffectInstance(XiaoyuEffects.WRAITH,
                 ticks, 0, false, false, false));
         player.addEffect(new MobEffectInstance(ModEffects.CHAT_BAN,
                 ticks, 0, false, false, false));
+        EffectOwnershipApi.claim(player, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_YOUHUN);
         player.addEffect(new MobEffectInstance(ModEffects.SKILL_BANED,
                 ticks, 0, false, false, false));
-
+        EffectOwnershipApi.claim(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YOUHUN);
     }
 
     // ================= 每 tick =================
@@ -178,34 +195,55 @@ public final class YouhunMechanics {
 
     /** 右键活人 / 尸体 → 附身 30 秒。 */
     public static boolean startHold(ServerPlayer player, YouhunRoleData data, Entity target) {
-        if (target == null) {
+        if (player == null || data == null || target == null || target.isRemoved()) {
+            return false;
+        }
+        if (AddonRoundCleanup.roundId(player.serverLevel()) == null
+                || !GameUtils.isGameRunning(player.level())
+                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || MatchRestStateApi.isResting(player)) {
             return false;
         }
         boolean corpse = target instanceof io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
         if (!corpse && !(target instanceof Player)) {
             return false;
         }
-        // ⚠️ 只有「还没附身」（WRAITH）时才能发起附身。
-        //    以前没有这道守卫：HOLD 期间再右键会把 30 秒重开（等于无限续时），
-        //    尸体附身的全场广播也会跟着重复发 —— 用户 2026-10-23 确认「只发一次」。
         if (data.getState() != YouhunRoleData.State.WRAITH) {
             return false;
         }
         if (target instanceof Player p && p.getUUID().equals(player.getUUID())) {
             return false;   // 不能附身自己
         }
+        if (!corpse) {
+            if (!(target instanceof ServerPlayer heldHost)
+                    || heldHost.level() != player.level()
+                    || !GameUtils.isPlayerAliveAndSurvival(heldHost)
+                    || MatchRestStateApi.isResting(heldHost)) {
+                return false;
+            }
+            synchronized (TaiyuanMechanics.HOST_LOCK) {
+                if (TaiyuanMechanics.isHostOccupied(heldHost.getUUID(), player.getUUID())) {
+                    player.displayClientMessage(Component.translatable("message.xiaoyu.taiyuan.host_occupied"), true);
+                    return false;
+                }
+                UUID prior = HOLDING_BY.putIfAbsent(heldHost.getUUID(), player.getUUID());
+                if (prior != null && !prior.equals(player.getUUID())) {
+                    player.displayClientMessage(Component.translatable("message.xiaoyu.taiyuan.host_occupied"), true);
+                    return false;
+                }
+            }
+            // 游魂附身的宿主同样禁止打字聊天
+            TaiyuanMechanics.muteHost(heldHost);
+        } else if (target.level() != player.level()) {
+            return false;
+        }
         data.setHost(target.getUUID(), corpse);
         data.setState(YouhunRoleData.State.HOLD, YouhunRoleData.HOLD_TICKS);
         TARGET_CACHE.put(player.getUUID(), target);
-        if (!corpse && target instanceof ServerPlayer heldHost) {
-            HOLDING_BY.put(heldHost.getUUID(), player.getUUID());
-            // 游魂附身的宿主同样禁止打字聊天
-            TaiyuanMechanics.muteHost(heldHost);
-        }
         data.sync();
 
-        // 与「附身」同一套：隐身 + 无敌 + 无碰撞 + 相机锁定；
-        // 尸体额外用 MOVE_BANED 禁用移动（用户 2026-10-21）。
+        AddonRoundCleanup.markBodyFlagsOwned(player);
+        AddonRoundCleanup.markCameraOwned(player);
         player.setInvisible(true);
         player.setInvulnerable(true);
         player.noPhysics = true;
@@ -217,6 +255,7 @@ public final class YouhunMechanics {
         if (corpse) {
             player.addEffect(new MobEffectInstance(ModEffects.MOVE_BANED,
                     YouhunRoleData.HOLD_TICKS + 20, 0, false, false, false));
+            EffectOwnershipApi.claim(player, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_YOUHUN);
         }
         try {
             player.connection.send(new ClientboundSetCameraPacket(target));
@@ -308,11 +347,15 @@ public final class YouhunMechanics {
      * 判断，让别人连轮廓都看不到）。
      */
     private static void keepGhostHidden(ServerPlayer player) {
-        if (!player.hasEffect(MobEffects.INVISIBILITY)) {
+        AddonRoundCleanup.markBodyFlagsOwned(player);
+        MobEffectInstance invis = player.getEffect(MobEffects.INVISIBILITY);
+        if (invis == null || (!invis.isInfiniteDuration() && invis.getDuration() < 40)) {
             player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY,
                     20 * 20, 0, false, false, false));
+            EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YOUHUN);
         }
-        if (!player.hasEffect(XiaoyuEffects.HIDDEN)) {
+        MobEffectInstance hidden = player.getEffect(XiaoyuEffects.HIDDEN);
+        if (hidden == null || (!hidden.isInfiniteDuration() && hidden.getDuration() < 40)) {
             player.addEffect(new MobEffectInstance(XiaoyuEffects.HIDDEN,
                     20 * 20, 0, false, false, false));
         }
@@ -469,16 +512,26 @@ public final class YouhunMechanics {
             hostName = host.getName().getString();
         }
 
+        // 先通过 Core RoleChangeApi 切换为原版杀手；失败时绝不半途清宿主/实体或发刀
+        RoleChangeResult roleResult;
+        try {
+            roleResult = RoleChangeApi.instance().transform(
+                    player,
+                    RoleKey.of(io.wifi.starrailexpress.api.TMMRoles.KILLER.identifier()),
+                    RoleChangeCause.CONVERSION);
+        } catch (Throwable t) {
+            XiaoyuAddon.LOGGER.error("[游魂] 切换为普通杀手异常: {}", t.toString());
+            return;
+        }
+        if (roleResult == null || !roleResult.success()) {
+            XiaoyuAddon.LOGGER.error("[游魂] 切换为普通杀手失败: {}",
+                    roleResult == null ? "null" : roleResult.message());
+            return;
+        }
+
         clear(player);
         data.setState(YouhunRoleData.State.WRAITH, 0);
-
-        // 官方换职业入口（与失忆者同款）
-        try {
-            org.agmas.noellesroles.utils.RoleUtils.changeRole(player,
-                    io.wifi.starrailexpress.api.TMMRoles.KILLER);
-        } catch (Throwable t) {
-            XiaoyuAddon.LOGGER.error("[游魂] 切换为普通杀手失败: {}", t.toString());
-        }
+        data.sync();
         if (skinFrom != null) {
             // 用 SkinBorrow：**逐个玩家推送**（只 sync() 的话别人看不到），
             // 并在对局结束时兜底复原（用户 2026-10-22）
@@ -515,6 +568,7 @@ public final class YouhunMechanics {
             String why) {
         clear(player);
         data.setState(YouhunRoleData.State.WRAITH, 0);
+        data.sync();
         XiaoyuAddon.LOGGER.info("[游魂] 阵亡: {} ({})", player.getName().getString(), why);
         GameUtils.killPlayer(player, true, killer, GameConstants.DeathReasons.VOODOO);
     }
@@ -537,6 +591,32 @@ public final class YouhunMechanics {
         return player != null && HOLDING_BY.containsKey(player.getUUID());
     }
 
+    public static UUID holderOf(UUID hostId) {
+        return hostId == null ? null : HOLDING_BY.get(hostId);
+    }
+
+    static boolean tryClaimHold(UUID hostId, UUID youhunId) {
+        if (hostId == null || youhunId == null || hostId.equals(youhunId)) {
+            return false;
+        }
+        synchronized (TaiyuanMechanics.HOST_LOCK) {
+            if (TaiyuanMechanics.isHostOccupied(hostId, youhunId)) {
+                return false;
+            }
+            HOLDING_BY.put(hostId, youhunId);
+            return true;
+        }
+    }
+
+    static boolean releaseHold(UUID hostId, UUID youhunId) {
+        if (hostId == null || youhunId == null) {
+            return false;
+        }
+        synchronized (TaiyuanMechanics.HOST_LOCK) {
+            return HOLDING_BY.remove(hostId, youhunId);
+        }
+    }
+
     public static UUID voicePartnerOf(ServerPlayer player) {
         if (player == null || player.level() == null) {
             return null;
@@ -546,11 +626,25 @@ public final class YouhunMechanics {
             YouhunRoleData data = YouhunRoles.data(player);
             if (data != null && data.getState() == YouhunRoleData.State.HOLD
                     && !data.isHostCorpse()) {
-                return data.getHost();
+                UUID targetId = data.getHost();
+                if (targetId != null && player.getUUID().equals(HOLDING_BY.get(targetId))) {
+                    return targetId;
+                }
             }
             return null;
         }
-        return HOLDING_BY.get(player.getUUID());
+        UUID holderId = HOLDING_BY.get(player.getUUID());
+        if (holderId != null && player.getServer() != null) {
+            ServerPlayer holder = player.getServer().getPlayerList().getPlayer(holderId);
+            if (holder != null && isHoldingBody(holder)) {
+                YouhunRoleData holderData = YouhunRoles.data(holder);
+                if (holderData != null && !holderData.isHostCorpse()
+                        && player.getUUID().equals(holderData.getHost())) {
+                    return holderId;
+                }
+            }
+        }
+        return null;
     }
 
     public static boolean isHoldingBody(ServerPlayer player) {
@@ -566,23 +660,101 @@ public final class YouhunMechanics {
     }
 
     public static void clear(ServerPlayer player) {
-        TARGET_CACHE.remove(player.getUUID());
-        WATCH.remove(player.getUUID());
-        HOLDING_BY.values().removeIf(id -> id.equals(player.getUUID()));
-        player.setInvulnerable(false);
-        player.noPhysics = false;
-        player.setInvisible(false);
-        player.removeEffect(MobEffects.INVISIBILITY);
+        if (player == null) {
+            return;
+        }
+        UUID self = player.getUUID();
+        TARGET_CACHE.remove(self);
+        WATCH.remove(self);
+        synchronized (TaiyuanMechanics.HOST_LOCK) {
+            java.util.Iterator<Map.Entry<UUID, UUID>> it = HOLDING_BY.entrySet().iterator();
+            while (it.hasNext()) {
+                Map.Entry<UUID, UUID> e = it.next();
+                if (self.equals(e.getValue())) {
+                    it.remove();
+                    if (player.getServer() != null) {
+                        ServerPlayer host = player.getServer().getPlayerList().getPlayer(e.getKey());
+                        if (host != null && !TaiyuanMechanics.isPossessed(host)) {
+                            TaiyuanMechanics.releaseHostMute(host);
+                        }
+                    }
+                }
+            }
+        }
+        AddonRoundCleanup.releaseOwnedBodyFlags(player);
+        AddonRoundCleanup.releaseOwnedCamera(player);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YOUHUN);
         player.removeEffect(XiaoyuEffects.HIDDEN);
         player.removeEffect(XiaoyuEffects.WRAITH);
         player.removeEffect(XiaoyuEffects.HELD);
-        player.removeEffect(ModEffects.MOVE_BANED);
-        player.removeEffect(ModEffects.SKILL_BANED);
-        player.removeEffect(ModEffects.CHAT_BAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.MOVE_BANED, AddonRoundCleanup.OWNER_YOUHUN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YOUHUN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(player, ModEffects.CHAT_BAN, AddonRoundCleanup.OWNER_YOUHUN);
+    }
 
-        if (player.connection != null) {
-            player.connection.send(new ClientboundSetCameraPacket(player));
+    /** 玩家断线时，若为游魂或正在被游魂附身的宿主，强制清理双边映射与附身状态。 */
+    public static void onPlayerDisconnect(ServerPlayer player) {
+        if (player == null) {
+            return;
         }
+        UUID id = player.getUUID();
+        if (hasRoundState(player) || YouhunRoles.isYouhun(SREGameWorldComponent.KEY.get(player.level()), player)) {
+            clear(player);
+            YouhunRoleData yData = YouhunRoles.data(player);
+            if (yData != null) {
+                yData.setState(YouhunRoleData.State.WRAITH, 0);
+                yData.sync();
+            }
+        }
+        releaseOrphanedHolder(player, "hold_host_disconnect");
+        HOLDING_BY.remove(id);
+    }
+
+    /** 宿主死亡时释放映射，避免游魂悬空或死后遗留语音配对/禁言。 */
+    public static void onHostDeath(ServerPlayer host) {
+        if (host == null) {
+            return;
+        }
+        releaseOrphanedHolder(host, "hold_host_dead");
+    }
+
+    private static void releaseOrphanedHolder(ServerPlayer host, String reason) {
+        UUID youhunId;
+        synchronized (TaiyuanMechanics.HOST_LOCK) {
+            youhunId = HOLDING_BY.remove(host.getUUID());
+        }
+        if (youhunId == null) {
+            return;
+        }
+        TaiyuanMechanics.releaseHostMute(host);
+        MinecraftServer server = host.getServer();
+        if (server == null) {
+            return;
+        }
+        ServerPlayer youhun = server.getPlayerList().getPlayer(youhunId);
+        if (youhun != null) {
+            YouhunRoleData yData = YouhunRoles.data(youhun);
+            if (yData != null && yData.getState() == YouhunRoleData.State.HOLD
+                    && !yData.isHostCorpse() && host.getUUID().equals(yData.getHost())) {
+                die(youhun, yData, null, reason);
+            } else {
+                clear(youhun);
+            }
+        }
+    }
+
+    /**
+     * 对局/停服清场入口：清理全部在线游魂与静态映射表。
+     */
+    public static void clearAll(MinecraftServer server) {
+        if (server != null) {
+            for (ServerPlayer p : server.getPlayerList().getPlayers()) {
+                if (hasRoundState(p)) {
+                    clear(p);
+                }
+            }
+        }
+        clearRoundState();
     }
 
     /**

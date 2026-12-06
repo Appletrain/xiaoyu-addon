@@ -1,5 +1,11 @@
 package net.xiaoyu.addon.role.behavior;
 
+import com.habitrain.core.api.MatchRestStateApi;
+import com.habitrain.core.api.role.v2.RoleChangeApi;
+import com.habitrain.core.api.role.v2.RoleChangeCause;
+import com.habitrain.core.api.role.v2.RoleChangeResult;
+import com.habitrain.core.api.role.v2.RoleKey;
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
@@ -9,6 +15,7 @@ import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +25,7 @@ import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.HoneyBottleItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.PotionItem;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
 import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.entity.AddonEntities;
@@ -25,9 +33,14 @@ import net.xiaoyu.addon.entity.JiuhuTombstoneEntity;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.init.ModItems;
 
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
+import net.xiaoyu.addon.role.action.JiuhuGomoku;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 import net.xiaoyu.addon.role.state.JiuhuRoleData;
 /**
@@ -47,12 +60,53 @@ import net.xiaoyu.addon.role.state.JiuhuRoleData;
  */
 public final class JiuhuMechanics {
 
+    private record TombRecord(UUID tombId, UUID masterId, ResourceKey<Level> dimension) {
+    }
+
+    /** 活跃墓碑索引（用于主人死亡/掉线/离席时即使酒狐离线也能立刻清除墓碑）。 */
+    private static final Map<UUID, TombRecord> ACTIVE_TOMBS = new ConcurrentHashMap<>();
+    /** 在线认主记录（foxId -> masterId），保证离线酒狐也能在主人消失时落账并待上线补清。 */
+    private static final Map<UUID, UUID> FOX_TO_MASTER = new ConcurrentHashMap<>();
+    /** 离线酒狐待补清账本（foxId -> 是否原本处于墓碑等复活状态）。 */
+    private static final Map<UUID, Boolean> PENDING_MASTER_GONE_ON_JOIN = new ConcurrentHashMap<>();
+    /** 本局已作废墓碑 UUID，区块延迟加载时由 {@link JiuhuTombstoneEntity#tick()} 立刻销毁。 */
+    private static final Set<UUID> INVALIDATED_TOMBS = ConcurrentHashMap.newKeySet();
+
     /** 当前酒狐能吃：有「吃东西」任务。 */
     private static final int KIND_EAT = 1;
     /** 当前酒狐能喝：有「喝水」任务。 */
     private static final int KIND_DRINK = 2;
 
     private JiuhuMechanics() {
+    }
+
+    public static void startRound(ServerLevel level) {
+        ACTIVE_TOMBS.clear();
+        FOX_TO_MASTER.clear();
+        PENDING_MASTER_GONE_ON_JOIN.clear();
+        INVALIDATED_TOMBS.clear();
+        AddonRoundCleanup.beginRound(level);
+    }
+
+    public static void endRound(ServerLevel level) {
+        // 回合令牌与清扫统一由 AddonRoundCleanup 管理，这里保留方法签名以兼容既有事件钩子。
+    }
+
+    public static void clearRounds(MinecraftServer server) {
+        ACTIVE_TOMBS.clear();
+        FOX_TO_MASTER.clear();
+        PENDING_MASTER_GONE_ON_JOIN.clear();
+        INVALIDATED_TOMBS.clear();
+        BEGGING.clear();
+        FROM_CAKE.clear();
+    }
+
+    public static UUID currentRound(ServerLevel level) {
+        return AddonRoundCleanup.roundId(level);
+    }
+
+    public static boolean isTombstoneInvalidated(UUID tombId) {
+        return tombId != null && INVALIDATED_TOMBS.contains(tombId);
     }
 
     // ============================================================
@@ -173,6 +227,14 @@ public final class JiuhuMechanics {
         if (feeder == null || fox == null || feeder == fox) {
             return InteractionResult.PASS;
         }
+        if (feeder.level() != fox.level()
+                || !GameUtils.isGameRunning(fox.level())
+                || !GameUtils.isPlayerAliveAndSurvival(feeder)
+                || !GameUtils.isPlayerAliveAndSurvival(fox)
+                || MatchRestStateApi.isResting(feeder)
+                || MatchRestStateApi.isResting(fox)) {
+            return InteractionResult.PASS;
+        }
         JiuhuRoleData data = JiuhuRoles.data(fox);
         if (data == null) {
             return InteractionResult.PASS;
@@ -256,23 +318,39 @@ public final class JiuhuMechanics {
      * 所以这里只给吃蛋糕的人重建一份 {@link JiuhuRoleData}（没有主人、好感 0），
      * 原来那只的 master/好感/墓碑一概不动。
      */
-    public static void transformIntoFox(ServerPlayer target) {
-        if (target == null) {
-            return;
+    public static boolean transformIntoFox(ServerPlayer target) {
+        if (target == null || !GameUtils.isGameRunning(target.level())
+                || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
+            return false;
         }
-        io.wifi.starrailexpress.cca.SREGameWorldComponent game =
-                io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(target.level());
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());
         if (JiuhuRoles.isJiuhu(game, target)) {
             target.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.already_fox"), true);
-            return;
+            return false;
         }
         FROM_CAKE.add(target.getUUID());
+        RoleChangeResult result;
+        try {
+            result = RoleChangeApi.instance().transform(
+                    target, RoleKey.of(JiuhuRoles.JIUHU_ID), RoleChangeCause.CONVERSION);
+        } catch (Throwable t) {
+            FROM_CAKE.remove(target.getUUID());
+            XiaoyuAddon.LOGGER.warn("[xiaoyu] 酒狐蛋糕变身异常: target={}", target.getGameProfile().getName(), t);
+            return false;
+        }
+        FROM_CAKE.remove(target.getUUID());
+        if (result == null || !result.success()) {
+            XiaoyuAddon.LOGGER.warn("[xiaoyu] 酒狐蛋糕变身失败: target={}, msg={}",
+                    target.getGameProfile().getName(), result == null ? "null" : result.message());
+            return false;
+        }
         // 2026-11-30 小鱼定案：吃蛋糕变的也要清空原职业物品（只留钥匙与信）——
         // 不清的话，杀手吃蛋糕会带着刀和枪变成平民酒狐，等于白送装备。
         stripInventoryExceptRoomKit(target);
-        org.agmas.noellesroles.utils.RoleUtils.changeRole(target, JiuhuRoles.JIUHU);
+        target.containerMenu.broadcastChanges();
+        FOX_TO_MASTER.remove(target.getUUID());
+        PENDING_MASTER_GONE_ON_JOIN.remove(target.getUUID());
         JiuhuRoleData data = JiuhuRoles.data(target);
-        FROM_CAKE.remove(target.getUUID());
         if (data != null) {
             // 新个体：没有主人、好感 0、没有棋盘/墓碑/蛋糕
             data.resetForNewRound();
@@ -280,6 +358,7 @@ public final class JiuhuMechanics {
             data.sync();
         }
         target.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.became_fox"), true);
+        return true;
     }
 
     /**
@@ -311,8 +390,13 @@ public final class JiuhuMechanics {
      * 主人健在时**不能换绑**（用户定案）。
      */
     public static boolean bindMaster(ServerPlayer fox, UUID targetId) {
+        if (fox == null || targetId == null || !GameUtils.isGameRunning(fox.level())
+                || !GameUtils.isPlayerAliveAndSurvival(fox) || MatchRestStateApi.isResting(fox)
+                || !JiuhuRoles.isJiuhu(SREGameWorldComponent.KEY.get(fox.level()), fox)) {
+            return false;
+        }
         JiuhuRoleData data = JiuhuRoles.data(fox);
-        if (data == null || targetId == null) {
+        if (data == null) {
             return false;
         }
         if (data.hasMaster()) {
@@ -324,10 +408,13 @@ public final class JiuhuMechanics {
         }
         ServerPlayer target = fox.getServer() == null ? null
                 : fox.getServer().getPlayerList().getPlayer(targetId);
-        if (target == null || target.isSpectator()) {
+        if (target == null || target == fox || target.level() != fox.level()
+                || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
             return false;
         }
         data.setMaster(targetId);
+        FOX_TO_MASTER.put(fox.getUUID(), targetId);
+        PENDING_MASTER_GONE_ON_JOIN.remove(fox.getUUID());
         // Lv1 = 墓碑解锁；喂食者那一次只给「绑定资格」，所以这里补到 1
         if (data.getFavorability() < 1) {
             data.setFavorability(1);
@@ -343,26 +430,69 @@ public final class JiuhuMechanics {
     }
 
     /**
-     * 主人死亡 / 退服。
+     * 主人死亡 / 退服 / 角色离席。
      *
      * <p>用户定案（m00470 第 8 条）：主人没了，酒狐就可以重新选主人；
      * 但如果酒狐此刻正躺在墓碑里等复活 —— 墓碑直接失效，她保持真死（不可能复活了）。
+     * 若酒狐此刻离线，仍立即清场内残留墓碑并登记待上线补清账本，避免上线后遗留死锁或陈旧墓碑。</p>
      */
     public static void onMasterGone(MinecraftServer server, UUID masterId) {
         if (server == null || masterId == null) {
             return;
         }
+        Set<UUID> orphanedTombFoxes = ConcurrentHashMap.newKeySet();
+
+        // ① 按索引清理已登记的活跃墓碑（无论酒狐是否在线，也无论主/客是否刚下线）
+        Iterator<Map.Entry<UUID, TombRecord>> tombIt = ACTIVE_TOMBS.entrySet().iterator();
+        while (tombIt.hasNext()) {
+            Map.Entry<UUID, TombRecord> entry = tombIt.next();
+            TombRecord rec = entry.getValue();
+            if (!masterId.equals(rec.masterId())) {
+                continue;
+            }
+            tombIt.remove();
+            INVALIDATED_TOMBS.add(rec.tombId());
+            orphanedTombFoxes.add(entry.getKey());
+            ServerLevel tombLevel = server.getLevel(rec.dimension());
+            if (tombLevel != null) {
+                Entity e = tombLevel.getEntity(rec.tombId());
+                if (e != null) {
+                    e.discard();
+                }
+            }
+        }
+
+        // ② 兜底扫描所有已加载世界里的归属墓碑实体（兼容存档重加载后未进入内存索引的情况）
+        for (ServerLevel lvl : server.getAllLevels()) {
+            for (JiuhuTombstoneEntity tomb : lvl.getEntities(
+                    AddonEntities.JIUHU_TOMBSTONE, t -> masterId.equals(t.getMasterId()))) {
+                INVALIDATED_TOMBS.add(tomb.getUUID());
+                if (tomb.getOwnerId() != null) {
+                    orphanedTombFoxes.add(tomb.getOwnerId());
+                    ACTIVE_TOMBS.remove(tomb.getOwnerId());
+                }
+                tomb.discard();
+            }
+        }
+
+        Set<UUID> handledOnline = ConcurrentHashMap.newKeySet();
         for (ServerPlayer fox : server.getPlayerList().getPlayers()) {
-            if (!JiuhuRoles.isJiuhu(
-                    io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.get(fox.level()), fox)) {
+            if (!JiuhuRoles.isJiuhu(SREGameWorldComponent.KEY.get(fox.level()), fox)) {
                 continue;
             }
             JiuhuRoleData data = JiuhuRoles.data(fox);
-            if (data == null || !masterId.equals(data.getMaster())) {
+            boolean linked = data != null && masterId.equals(data.getMaster());
+            boolean tombOrphaned = orphanedTombFoxes.contains(fox.getUUID());
+            if (!linked && !tombOrphaned) {
                 continue;
             }
-            if (data.getTombstone() != null) {
-                discardTombstone(fox, data);
+            handledOnline.add(fox.getUUID());
+            FOX_TO_MASTER.remove(fox.getUUID(), masterId);
+            boolean hadTomb = tombOrphaned || (data != null && data.getTombstone() != null);
+            if (hadTomb) {
+                if (data != null) {
+                    discardTombstone(fox, data);
+                }
                 DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(fox);
                 if (penalty != null) {
                     penalty.clearAll();
@@ -370,13 +500,120 @@ public final class JiuhuMechanics {
                 }
                 fox.displayClientMessage(Component.translatable(
                         "message.xiaoyu.jiuhu.master_gone_dead"), false);
-            } else {
+            } else if (data != null) {
                 data.setMaster(null);
                 data.setFavorability(0);
+                data.sync();
                 fox.displayClientMessage(Component.translatable(
                         "message.xiaoyu.jiuhu.master_gone_rebind"), false);
             }
+        }
+
+        // ③ 登记离线的受影响酒狐，待其重连同局时补清角色数据 / 死亡惩罚
+        for (UUID foxId : orphanedTombFoxes) {
+            FOX_TO_MASTER.remove(foxId, masterId);
+            if (!handledOnline.contains(foxId)) {
+                PENDING_MASTER_GONE_ON_JOIN.put(foxId, Boolean.TRUE);
+            }
+        }
+        Iterator<Map.Entry<UUID, UUID>> bindIt = FOX_TO_MASTER.entrySet().iterator();
+        while (bindIt.hasNext()) {
+            Map.Entry<UUID, UUID> entry = bindIt.next();
+            if (!masterId.equals(entry.getValue())) {
+                continue;
+            }
+            UUID foxId = entry.getKey();
+            bindIt.remove();
+            if (!handledOnline.contains(foxId)) {
+                PENDING_MASTER_GONE_ON_JOIN.putIfAbsent(foxId, Boolean.FALSE);
+            }
+        }
+    }
+
+    /** 玩家重连上线时补清其离线期间因主人死亡/退服而失效的酒狐状态或墓碑惩罚。 */
+    public static void onPlayerJoin(ServerPlayer player) {
+        if (player == null) {
+            return;
+        }
+        Boolean orphanedTomb = PENDING_MASTER_GONE_ON_JOIN.remove(player.getUUID());
+        if (orphanedTomb == null) {
+            return;
+        }
+        JiuhuRoleData data = JiuhuRoles.data(player);
+        boolean activeFox = GameUtils.isGameRunning(player.level())
+                && JiuhuRoles.isJiuhu(SREGameWorldComponent.KEY.get(player.level()), player);
+        if (!activeFox) {
+            if (orphanedTomb) {
+                DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(player);
+                if (penalty != null && penalty.hasPenalty()) {
+                    penalty.clearAll();
+                    penalty.sync();
+                }
+            }
+            if (data != null && data.getTombstone() != null) {
+                discardTombstone(player, data);
+            }
+            return;
+        }
+        boolean hadTomb = orphanedTomb || (data != null && data.getTombstone() != null);
+        if (hadTomb) {
+            if (data != null) {
+                discardTombstone(player, data);
+            }
+            DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(player);
+            if (penalty != null) {
+                penalty.clearAll();
+                penalty.sync();
+            }
+            player.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.master_gone_dead"), false);
+        } else if (data != null && data.hasMaster()) {
+            data.setMaster(null);
+            data.setFavorability(0);
             data.sync();
+            player.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.master_gone_rebind"), false);
+        }
+    }
+
+    /** 酒狐被转职/剥除职业时立刻拆除其棋盘与墓碑、解除墓碑惩罚并清理跟踪表。 */
+    public static void onFoxRoleRemoved(ServerPlayer fox) {
+        if (fox == null) {
+            return;
+        }
+        UUID foxId = fox.getUUID();
+        BEGGING.remove(foxId);
+        FOX_TO_MASTER.remove(foxId);
+        PENDING_MASTER_GONE_ON_JOIN.remove(foxId);
+        JiuhuGomoku.clearBoard(fox);
+        boolean hadTomb = false;
+        TombRecord tracked = ACTIVE_TOMBS.remove(foxId);
+        if (tracked != null) {
+            INVALIDATED_TOMBS.add(tracked.tombId());
+            if (fox.getServer() != null) {
+                ServerLevel tombLevel = fox.getServer().getLevel(tracked.dimension());
+                if (tombLevel != null) {
+                    Entity entity = tombLevel.getEntity(tracked.tombId());
+                    if (entity != null) {
+                        entity.discard();
+                    }
+                }
+            }
+            hadTomb = true;
+        }
+        JiuhuRoleData data = JiuhuRoles.data(fox);
+        if (data != null) {
+            if (data.getTombstone() != null) {
+                hadTomb = true;
+            }
+            discardTombstone(fox, data);
+            data.resetForNewRound();
+            data.sync();
+        }
+        if (hadTomb) {
+            DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(fox);
+            if (penalty != null) {
+                penalty.clearAll();
+                penalty.sync();
+            }
         }
     }
 
@@ -419,7 +656,12 @@ public final class JiuhuMechanics {
      */
     public static void onFoxDeath(ServerPlayer fox) {
         JiuhuRoleData data = JiuhuRoles.data(fox);
+        if (data != null && data.getTombstone() != null) {
+            discardTombstone(fox, data);
+        }
         removeCorpses(fox);
+        ServerLevel level = fox.serverLevel();
+        UUID round = currentRound(level);
 
         // 阵亡不清背包、不清金币：小鱼 2026-11-29 明确「不清」
         // （阵亡=官方 killPlayer，走旁观；不是原版死亡，不做掉落清算）
@@ -427,19 +669,22 @@ public final class JiuhuMechanics {
         boolean canTomb = data != null
                 && data.hasMaster()
                 && data.getFavorability() >= 1
-                && fox.level() instanceof ServerLevel level;
+                && round != null && GameUtils.isGameRunning(level);
 
         if (canTomb) {
-            ServerLevel level = (ServerLevel) fox.level();
             JiuhuTombstoneEntity tomb = new JiuhuTombstoneEntity(AddonEntities.JIUHU_TOMBSTONE, level);
             tomb.setOwnerId(fox.getUUID());
             tomb.setMasterId(data.getMaster());
+            tomb.setRoundId(round);
             tomb.setOwnerName(fox.getName().getString());
             tomb.moveTo(fox.getX(), fox.getY(), fox.getZ(), fox.getYRot(), 0.0F);
-            level.addFreshEntity(tomb);
+            if (!level.addFreshEntity(tomb)) {
+                return;
+            }
 
             data.setTombstone(tomb.getUUID());
             data.sync();
+            ACTIVE_TOMBS.put(fox.getUUID(), new TombRecord(tomb.getUUID(), data.getMaster(), level.dimension()));
 
             // 相机锁定墓碑 + 禁移动 + 禁聊天 + 看不到别人身份（全部由官方组件负责）
             DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(fox);
@@ -478,15 +723,39 @@ public final class JiuhuMechanics {
         if (clicker == null || tomb == null) {
             return InteractionResult.PASS;
         }
-        if (!clicker.getUUID().equals(tomb.getMasterId())) {
-            // 墓碑只认主人（用户定案）：别人右键没反应
+        ServerLevel level = clicker.serverLevel();
+        UUID round = currentRound(level);
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.get(level);
+        if (tomb.isRemoved() || tomb.level() != level || round == null || !round.equals(tomb.getRoundId())
+                || isTombstoneInvalidated(tomb.getUUID())
+                || game == null || !game.isRunning()
+                || !GameUtils.isPlayerAliveAndSurvival(clicker) || MatchRestStateApi.isResting(clicker)
+                || clicker.distanceToSqr(tomb) > 36.0D
+                || game.getRole(clicker) == null || !clicker.getUUID().equals(tomb.getMasterId())
+                || tomb.getOwnerId() == null) {
             return InteractionResult.FAIL;
         }
-        ServerPlayer fox = clicker.getServer() == null ? null
-                : clicker.getServer().getPlayerList().getPlayer(tomb.getOwnerId());
-        if (fox == null) {
+        ServerPlayer fox = level.getServer().getPlayerList().getPlayer(tomb.getOwnerId());
+        boolean resting = fox != null && MatchRestStateApi.isResting(fox);
+        if (fox == null || (!resting && (fox.level() != level || !fox.isSpectator()))
+                || !JiuhuRoles.isJiuhu(game, fox)) {
             return InteractionResult.FAIL;
         }
+        JiuhuRoleData data = JiuhuRoles.data(fox);
+        if (data == null || !clicker.getUUID().equals(data.getMaster()) || !tomb.getUUID().equals(data.getTombstone())) {
+            return InteractionResult.FAIL;
+        }
+        // 上游复活完成以后才收取代价（若酒狐处于休息区，RestAreaKillMixin 会先行迁回对局维度）。
+        GameUtils.revivePlayer(fox, tomb.getX(), tomb.getY(), tomb.getZ());
+        if (fox.level() != level) {
+            fox.teleportTo(level, tomb.getX(), tomb.getY(), tomb.getZ(), fox.getYRot(), fox.getXRot());
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(fox) || fox.level() != level) {
+            XiaoyuAddon.LOGGER.warn("[xiaoyu] 酒狐墓碑复活未到达本维度存活态，取消扣费与销毁墓碑: fox={} dim={}",
+                    fox.getGameProfile().getName(), fox.level().dimension().location());
+            return InteractionResult.FAIL;
+        }
+        fox.setHealth(fox.getMaxHealth());
 
         // ① 扣 SAN：剩 1/9（任务与吃喝仍然可以回涨，这里不做任何锁）
         SREPlayerMoodComponent mood = SREPlayerMoodComponent.KEY.get(clicker);
@@ -494,22 +763,19 @@ public final class JiuhuMechanics {
             mood.setMood(mood.getMood() / 9.0F);
             mood.sync();
         }
-        // ② 清空主人的全部物品（含钥匙 / 信件）与金币
+        // ② 清空主人的全部物品（含钥匙 / 信件）与金币并立刻同步容器视图
         clicker.getInventory().clearContent();
+        clicker.getInventory().setChanged();
+        clicker.containerMenu.broadcastChanges();
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(clicker);
         if (shop != null) {
             shop.setBalance(0);
             shop.sync();
         }
-        // ③ 官方复活：清 DeathPenalty（相机锁）、除颤器、传送、ADVENTURE、重置重力
-        GameUtils.revivePlayer(fox, tomb.getX(), tomb.getY(), tomb.getZ());
-        fox.setHealth(fox.getMaxHealth());
-
-        JiuhuRoleData data = JiuhuRoles.data(fox);
-        if (data != null) {
-            data.setTombstone(null);
-            data.sync();
-        }
+        data.setTombstone(null);
+        data.sync();
+        ACTIVE_TOMBS.remove(fox.getUUID());
+        INVALIDATED_TOMBS.add(tomb.getUUID());
         DeathPenaltyComponent penalty = DeathPenaltyComponent.KEY.get(fox);
         if (penalty != null) {
             penalty.clearAll();
@@ -532,11 +798,15 @@ public final class JiuhuMechanics {
         if (server == null) {
             return;
         }
+        ACTIVE_TOMBS.clear();
+        FOX_TO_MASTER.clear();
+        PENDING_MASTER_GONE_ON_JOIN.clear();
+        INVALIDATED_TOMBS.clear();
+        BEGGING.clear();
+        FROM_CAKE.clear();
         int removed = 0;
         for (ServerLevel level : server.getAllLevels()) {
-            List<JiuhuTombstoneEntity> tombs = level.getEntitiesOfClass(
-                    JiuhuTombstoneEntity.class, new AABB(-30000000, -256, -30000000, 30000000, 512, 30000000));
-            for (JiuhuTombstoneEntity tomb : tombs) {
+            for (JiuhuTombstoneEntity tomb : level.getEntities(AddonEntities.JIUHU_TOMBSTONE, entity -> true)) {
                 tomb.discard();
                 removed++;
             }
@@ -561,15 +831,22 @@ public final class JiuhuMechanics {
 
     /** 拆掉某个酒狐的墓碑（主人消失 / 换职业时用）。 */
     private static void discardTombstone(ServerPlayer fox, JiuhuRoleData data) {
+        ACTIVE_TOMBS.remove(fox.getUUID());
         UUID tombId = data.getTombstone();
         data.setTombstone(null);
         data.sync();
-        if (tombId == null || !(fox.level() instanceof ServerLevel level)) {
+        if (tombId == null) {
             return;
         }
-        Entity entity = level.getEntity(tombId);
-        if (entity != null) {
-            entity.discard();
+        INVALIDATED_TOMBS.add(tombId);
+        if (fox.getServer() == null) {
+            return;
+        }
+        for (ServerLevel lvl : fox.getServer().getAllLevels()) {
+            Entity entity = lvl.getEntity(tombId);
+            if (entity != null) {
+                entity.discard();
+            }
         }
     }
 

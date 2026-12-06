@@ -57,12 +57,12 @@ public final class TaiyuanWatchHud {
         if (kind < 0 || now - updatedAt > STALE_MS) {
             return;
         }
-        // 两包之间本地插值：服务端每 5 tick 推一次，这里按 50ms/tick 平滑递减
-        int ticks = Math.max(0, rawTicks - (int) ((now - updatedAt) / 50L));
-        if (ticks <= 0 || totalTicks <= 0) {
+        // 两包之间本地插值：服务端每 5 tick 推一次，按 50ms/tick 平滑亚 tick 递减
+        float ticks = Math.max(0.0F, rawTicks - (now - updatedAt) / 50.0F);
+        if (ticks <= 0.0F || totalTicks <= 0) {
             return;
         }
-        float ratio = Math.min(1f, ticks / (float) totalTicks);
+        float ratio = Math.min(1.0F, ticks / (float) totalTicks);
         boolean eye = kind == TaiyuanWatchS2C.EYE;
         int color = eye ? 0xFF66D9E8 : 0xFFE0A84B;
 

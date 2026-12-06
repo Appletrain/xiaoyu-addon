@@ -70,6 +70,7 @@ public class WanfaTalismanItem extends Item {
     public static final String TAG_PLAYER = "WanfaPlayer";
     public static final String TAG_PLAYER_NAME = "WanfaPlayerName";
     public static final String TAG_ROLE_NAME = "WanfaRoleName";
+    public static final String TAG_TOKEN = "WanfaToken";
 
     public WanfaTalismanItem(Properties properties) {
         super(properties);
@@ -109,6 +110,9 @@ public class WanfaTalismanItem extends Item {
             return InteractionResult.SUCCESS;
         }
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        if (gameWorld == null || !gameWorld.isRunning() || SafeTimeGuard.isBanned(caster)) {
+            return InteractionResult.SUCCESS;
+        }
 
         // 只能对活人用：官方判死是 setGameMode(SPECTATOR)，isPlayerAliveAndSurvival 已把旁观算死
         if (!GameUtils.isPlayerAliveAndSurvival(victim)) {
@@ -170,6 +174,7 @@ public class WanfaTalismanItem extends Item {
         tag.putString(TAG_PLAYER, victim.getUUID().toString());
         tag.putString(TAG_PLAYER_NAME, victim.getGameProfile().getName());
         tag.putString(TAG_ROLE_NAME, role.getName().getString());
+        tag.putString(TAG_TOKEN, java.util.UUID.randomUUID().toString());
         copied.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
 
         // ② 扣掉一张空白符，并把已写符放到**同一格**

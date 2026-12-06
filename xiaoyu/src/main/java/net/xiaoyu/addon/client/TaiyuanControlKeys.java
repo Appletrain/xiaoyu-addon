@@ -6,127 +6,133 @@ import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.xiaoyu.addon.mixin.client.KeyMappingAccessor;
 import net.xiaoyu.addon.network.TaiyuanDetachC2S;
 import net.xiaoyu.addon.role.state.TaiyuanRoleData;
+import org.agmas.noellesroles.client.NoellesrolesClient;
+import org.agmas.noellesroles.content.effects.TimeStopEffect;
+import org.agmas.noellesroles.init.ModEffects;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * 附身期间的按键：E 打开选人面板、G 主动脱离（进里世界）、Y 提前结束里世界。
+ * 太渊上卿附身与里世界期间的按键分流：
+ * <ul>
+ *   <li>附身中：复用原版背包键（E）打开选人面板；复用 SRE 技能键（G）脱离附身并进入里世界；</li>
+ *   <li>里世界中：复用 SRE 技能键（G）提前退出里世界（不再默认占用 Y，避免与他模组冲突）；</li>
+ *   <li>仍保留可选的独立里世界退出键（默认 {@code GLFW_KEY_UNKNOWN} 未绑定），玩家可按习惯自行绑定。</li>
+ * </ul>
  *
- * <h2>为什么要自己接管按键</h2>
- * 附身 = 真旁观。旁观者打不开原版背包，官方技能链对旁观者也会直接 return
- * （{@code RoleSkill.java:441} 的 {@code if (!player.isSpectator())}），
- * 所以原来「E 开背包点头像」「G 走技能」这两条在附身期间都不可靠。
- *
- * <h2>为什么 G/Y 用轮询而不是 consumeClick（2026-12-06 修）</h2>
- * 原版 {@code KeyMapping} 的 {@code MAP} 是 <b>一个键只放一个 KeyMapping</b>
- * （构造器里无条件 {@code MAP.put(key, this)}，{@code KeyMapping.set(key, held)}
- * 也只取 {@code MAP.get(key)}）。G 键上同时挂着
- * {@code habitrain_core.drone_scan}、{@code noellesroles.ability} 和我们的
- * {@code xiaoyu.taiyuan.detach}，<b>最后注册的那个赢</b>——官方技能键在我们之后注册，
- * 所以我们的 mapping {@code consumeClick()} 永远是 0，附身后按 G 脱离不了。
- * 现在改成每个 client tick 直接查 GLFW 的按键状态 + 边沿检测，
- * 不再依赖原版按键分发；按下时官方技能键仍会照常触发（旁观者技能链会 return，无副作用）。
- *
- * @see <a href="https://minecraft.wiki/w/Key_binding">原版一个键只绑定一个动作</a>
+ * <p>必须在 {@link ClientTickEvents#START_CLIENT_TICK} 执行：上游 {@code NoellesrolesClient}
+ * 在 {@code END_CLIENT_TICK} 无条件消费 {@code abilityBind.consumeClick()}，若放在
+ * {@code END_CLIENT_TICK} 会永远拿不到按键。里世界期间又挂了 {@code SKILL_BANED}，
+ * 上游 {@code MobEffectKeyMixin} 会把 {@code consumeClick()} 返回值改为 {@code false}，
+ * 因此通过 {@link KeyMappingAccessor} 读取并清零原始 {@code clickCount}。
  */
 public final class TaiyuanControlKeys {
 
-    private static KeyMapping possessMenuKey;
-    private static KeyMapping detachKey;
     private static KeyMapping exitRealmKey;
-
-    /** G 的上一帧状态（边沿检测，避免按住不放时每 tick 发一次包）。 */
-    private static boolean lastDetachDown;
-    /** Y 的上一帧状态。 */
-    private static boolean lastExitRealmDown;
 
     private TaiyuanControlKeys() {
     }
 
-    /** 技能列表 HUD 要显示「真实按键文本」，改键后跟着变，所以暴露只读访问器。 */
+    /** 技能列表 HUD 读取 SRE/HML 原生技能键绑定。 */
     public static KeyMapping detachKey() {
-        return detachKey;
+        return NoellesrolesClient.abilityBind;
     }
 
-    /** 见 {@link #detachKey()}。 */
+    /** 可选的独立里世界退出按键（默认未绑定，不占用 Y）。 */
     public static KeyMapping exitRealmKey() {
         return exitRealmKey;
     }
 
     public static void register() {
-        possessMenuKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.xiaoyu.taiyuan.possess_menu",
-                InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_E,
-                "key.categories.xiaoyu"));
-        detachKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
-                "key.xiaoyu.taiyuan.detach",
-                InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_G,
-                "key.categories.xiaoyu"));
-        // 里世界里按 Y 提前结束（用户 2026-10-24）
+        // 默认不占用 Y（GLFW_KEY_UNKNOWN = -1），避免与他模组冲突；按 G 即可提前退出里世界
         exitRealmKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.xiaoyu.taiyuan.exit_realm",
                 InputConstants.Type.KEYSYM,
-                GLFW.GLFW_KEY_Y,
+                GLFW.GLFW_KEY_UNKNOWN,
                 "key.categories.xiaoyu"));
-        ClientTickEvents.END_CLIENT_TICK.register(TaiyuanControlKeys::tick);
+        // 挂 START_CLIENT_TICK：严格早于 NoellesrolesClient 的 END_CLIENT_TICK 消费技能键
+        ClientTickEvents.START_CLIENT_TICK.register(TaiyuanControlKeys::tick);
     }
 
     private static void tick(Minecraft client) {
-        if (client.player == null) {
+        LocalPlayer player = client.player;
+        if (player == null) {
             return;
         }
-        TaiyuanRoleData data = TaiyuanClientSupport.localData();
-        boolean possessing = data != null
-                && data.getState() == TaiyuanRoleData.State.POSSESSING;
+        boolean isTaiyuan = TaiyuanClientSupport.isLocalPlayerTaiyuan();
+        TaiyuanRoleData data = isTaiyuan ? TaiyuanClientSupport.localData() : null;
+        boolean possessing = data != null && data.getState() == TaiyuanRoleData.State.POSSESSING;
         boolean inRealm = data != null && data.getState() == TaiyuanRoleData.State.REALM;
 
-        // 附身中按 E：原版/源 Mod 的「背包+商店」界面（LimitedInventoryScreen）会先抢一次，
-        // 所以这里既允许"没有界面时打开"，也允许"被背包/商店界面占住时直接替换成选人面板"。
-        while (possessMenuKey.consumeClick()) {
-            if (possessing && (client.screen == null || isInventoryOrShop(client.screen))) {
+        // 仅在附身中消费原版背包键，正常状态绝不吞键
+        if (possessing) {
+            while (client.options.keyInventory.consumeClick()) {
+                if (client.screen == null || isInventoryOrShop(client.screen)) {
+                    client.setScreen(new TaiyuanPossessScreen());
+                }
+            }
+            if (isInventoryOrShop(client.screen)) {
                 client.setScreen(new TaiyuanPossessScreen());
             }
         }
 
-        // G：主动脱离（见类注释，必须轮询，不能依赖 consumeClick）
-        boolean detachDown = isKeyDown(client, detachKey);
-        if (detachDown && !lastDetachDown && possessing && client.screen == null) {
-            ClientPlayNetworking.send(new TaiyuanDetachC2S());
+        // 始终排空可选的独立退出键，避免非里世界期间积压点击在进入里世界瞬间误触
+        boolean exitKeyPressed = false;
+        while (exitRealmKey != null && exitRealmKey.consumeClick()) {
+            if (inRealm && client.screen == null && !isBlockedByExternalControl(player)) {
+                exitKeyPressed = true;
+            }
         }
-        lastDetachDown = detachDown;
 
-        // Y：里世界里提前结束
-        boolean exitDown = isKeyDown(client, exitRealmKey);
-        if (exitDown && !lastExitRealmDown && inRealm && client.screen == null) {
-            ClientPlayNetworking.send(new TaiyuanDetachC2S());
+        // 仅在附身中或里世界中抢先消费技能键 G；NORMAL / REALM_LOCK 等状态绝不碰 abilityBind
+        boolean abilityPressed = false;
+        if ((possessing || inRealm)
+                && client.screen == null
+                && !isBlockedByExternalControl(player)) {
+            KeyMapping abilityBind = NoellesrolesClient.abilityBind;
+            if (abilityBind != null) {
+                abilityPressed = consumeAbilityBindBypassingBan(abilityBind);
+            }
         }
-        lastExitRealmDown = exitDown;
 
-        // 任何时候只要附身中冒出背包/商店界面，立刻换成选人面板（否则第一下 E 会看到商店）
-        if (possessing && isInventoryOrShop(client.screen)) {
-            client.setScreen(new TaiyuanPossessScreen());
+        if (possessing && abilityPressed) {
+            ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.DETACH_TO_REALM));
+        } else if (inRealm && (abilityPressed || exitKeyPressed)) {
+            ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.EXIT_REALM));
         }
     }
 
     /**
-     * 直接读 GLFW 的按键状态。
+     * 抢先消费 {@code NoellesrolesClient.abilityBind} 并绕过里世界 {@code SKILL_BANED}
+     * 在 {@code MobEffectKeyMixin} 中对 {@code consumeClick()} 返回值的屏蔽。
      *
-     * <p>用{@code getKey().getValue()}而不是写死 GLFW_KEY_G，玩家在控制里改键后仍然有效。
-     * 窗口失焦时 GLFW 返回 false，正好不会误触发。
+     * <p>无论同一 tick 累积多少次点击都一次性清零，确保单次按键只发一条网络包。
      */
-    private static boolean isKeyDown(Minecraft client, KeyMapping key) {
-        if (key == null || client.getWindow() == null) {
-            return false;
+    private static boolean consumeAbilityBindBypassingBan(KeyMapping abilityBind) {
+        boolean triggered = false;
+        if (abilityBind instanceof KeyMappingAccessor accessor) {
+            if (accessor.xiaoyu$getClickCount() > 0) {
+                accessor.xiaoyu$setClickCount(0);
+                triggered = true;
+            }
         }
-        InputConstants.Key bound = ((net.xiaoyu.addon.mixin.client.KeyMappingAccessor) key).xiaoyu$key();
-        if (bound == null || bound == InputConstants.UNKNOWN) {
-            return false;
+        // 兼容 multi-key-bindings 等可能将副键点击存在独立队列的模组，并清干净残余点击
+        while (abilityBind.consumeClick()) {
+            triggered = true;
         }
-        return InputConstants.isKeyDown(client.getWindow().getWindow(), bound.getValue());
+        return triggered;
+    }
+
+    /** 塔罗会议或外部时停冻结期间不越权触发脱离/退出里世界。 */
+    private static boolean isBlockedByExternalControl(LocalPlayer player) {
+        if (player.hasEffect(ModEffects.TAROT_ASSEMBLY)) {
+            return true;
+        }
+        return player.hasEffect(ModEffects.TIME_STOP)
+                && !TimeStopEffect.canMovePlayers.contains(player.getUUID());
     }
 
     /**

@@ -8,6 +8,7 @@
 # Optional: V_TMP (extract dir), V_SRC (source mod root for the untouched check)
 $ErrorActionPreference = 'Continue'
 $script:fails = 0
+$script:skips = 0
 $script:checks = 0
 $script:started = Get-Date
 $script:results = New-Object System.Collections.ArrayList
@@ -83,9 +84,10 @@ function Get-JavaCodeOnly([string] $text) {
 
 $jar = $env:V_JAR
 $dev = $env:V_DEVJAR
-$tmp = if ($env:V_TMP) { $env:V_TMP } else { $env:TEMP }
-$javap = Join-Path $env:V_JAVA21 'javap.exe'
-$jartool = Join-Path $env:V_JAVA21 'jar.exe'
+$tmp = if ($env:V_TMP) { $env:V_TMP } elseif ($env:TEMP) { $env:TEMP } else { [IO.Path]::GetTempPath() }
+$exeSuffix = if ($IsWindows -or $env:OS -eq 'Windows_NT') { '.exe' } else { '' }
+$javap = if ($env:V_JAVA21) { Join-Path $env:V_JAVA21 ("javap" + $exeSuffix) } else { "javap" + $exeSuffix }
+$jartool = if ($env:V_JAVA21) { Join-Path $env:V_JAVA21 ("jar" + $exeSuffix) } else { "jar" + $exeSuffix }
 # JDK tools may be missing on another machine -> SKIP the bytecode layer instead of failing every check,
 # so plain `gradlew build` (which now runs this verifier) stays robust outside this workstation.
 $jdTools = (Test-Path -LiteralPath $javap) -and (Test-Path -LiteralPath $jartool)
@@ -108,10 +110,10 @@ Check "en_us.json present" ($names -contains 'assets/xiaoyu/lang/en_us.json')
 Check "main class packaged" ($names -contains 'net/xiaoyu/addon/XiaoyuAddon.class')
 Check "client class packaged" ($names -contains 'net/xiaoyu/addon/client/XiaoyuAddonClient.class')
 Check "AddonItems packaged" ($names -contains 'net/xiaoyu/addon/item/AddonItems.class')
-Check "AddonRoles packaged" ($names -contains 'net/xiaoyu/addon/role/catalog/AddonRoles.class')
-Check "AddonRoles anon subclass packaged (getDefaultItems override)" ($names -contains 'net/xiaoyu/addon/role/catalog/AddonRoles$1.class')
-Check "AddonSkills packaged" ($names -contains 'net/xiaoyu/addon/role/action/AddonSkills.class')
-Check "ChanghongXianRoleData packaged" ($names -contains 'net/xiaoyu/addon/role/state/ChanghongXianRoleData.class')
+Check "AddonRoles packaged" ($names -contains 'net/xiaoyu/addon/role/AddonRoles.class')
+Check "AddonRoles anon subclass packaged (getDefaultItems override)" ($names -contains 'net/xiaoyu/addon/role/AddonRoles$1.class')
+Check "AddonSkills packaged" ($names -contains 'net/xiaoyu/addon/role/AddonSkills.class')
+Check "ChanghongXianRoleData packaged" ($names -contains 'net/xiaoyu/addon/role/ChanghongXianRoleData.class')
 Check "AddonEvents packaged" ($names -contains 'net/xiaoyu/addon/event/AddonEvents.class')
 Check "bow model shipped (rest pose)" ($names -contains 'assets/xiaoyu/models/item/changhong_bow.json')
 Check "bow model shipped (pulling_0)" ($names -contains 'assets/xiaoyu/models/item/changhong_bow_pulling_0.json')
@@ -165,7 +167,7 @@ Check "XiaoyuBowAdjust packaged (live in-hand pose adjuster)" ($names -contains 
 Check "XiaoyuBowModel packaged (baked-model wrapper)" ($names -contains 'net/xiaoyu/addon/client/XiaoyuBowModel.class')
 $bowVariantModels = @($names | Where-Object { $_ -match '^assets/xiaoyu/models/item/changhong_bow_o[0-5](_pulling_[012])?\.json$' })
 Check "models: 24 orientation variants shipped (6 poses x 4 draw states)" ($bowVariantModels.Count -eq 24)
-Check "AddonSpawnInfoConfig packaged" ($names -contains 'net/xiaoyu/addon/role/config/AddonSpawnInfoConfig.class')
+Check "AddonSpawnInfoConfig packaged" ($names -contains 'net/xiaoyu/addon/role/AddonSpawnInfoConfig.class')
 Check "AddonEggGate removed from jar (egg identity dropped)" (-not ($names -contains 'net/xiaoyu/addon/role/AddonEggGate.class'))
 Check "bow texture shipped (png)" ($names -contains 'assets/xiaoyu/textures/item/changhong_bow.png')
 Check "jar: awakening music file shipped (ogg)" ($names -contains 'assets/xiaoyu/sounds/changhong_awaken_music.ogg')
@@ -175,7 +177,7 @@ if ($sjEntry) { $srj = New-Object IO.StreamReader($sjEntry.Open(), [Text.Encodin
 Check "sounds.json: awakening music event is registered namespace-qualified" ($sj -match '"xiaoyu:changhong_awaken_music"')
 # 2026-10-21: Taiyuan round-start music, copied from the source mod's DIO pattern
 # (NRGameStateEvents: if the role exists, 8s later play to every player).
-$spawnMusicSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSpawnMusic.java')
+$spawnMusicSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSpawnMusic.java')
 Check "sound: taiyuan_spawn_music event registered" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\sound\AddonSounds.java')) `
         -match 'TAIYUAN_SPAWN_MUSIC')
@@ -196,8 +198,8 @@ Check "sound: taiyuan_realm_enter listed in sounds.json" `
         -match 'taiyuan_realm_enter')
 Check "sound: realm enter ogg shipped" `
     (Test-Path (Join-Path $env:V_ADDON 'src\main\resources\assets\xiaoyu\sounds\taiyuan_realm_enter.ogg'))
-$realmSoundSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java'))
-$frenzySrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java'))
+$realmSoundSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java'))
+$frenzySrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java'))
 Check "sound: taiyuan_frenzy event registered" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\sound\AddonSounds.java')) `
         -match 'TAIYUAN_FRENZY')
@@ -242,26 +244,26 @@ Check "death: real-death flow is never intercepted" `
 # 2026-10-24: a possessed host must not be able to type in chat (otherwise the puppet owner is
 # exposed / can ask for help). CHAT_BAN is the official effect the pelican uses for swallowed players.
 Check "taiyuan/youhun: possessed host is chat-banned (and restored on release)" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'reconcileHostChat') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)muteHost\(host\)') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')) -match 'isHeldHost') -and `
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'reconcileHostChat') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)muteHost\(host\)') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')) -match 'isHeldHost') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\AddonEvents.java')) -match 'reconcileHostChat'))
 Check "taiyuan: realm trail + wraith black particles are REMOVED" `
-    ((-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'realmTrail\(player')) -and `
-     (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')) -match 'drawBlackParticles')))
+    ((-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'realmTrail\(player')) -and `
+     (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')) -match 'drawBlackParticles')))
 # 2026-10-24: frenzy (ultimate) is gated by ENERGY ONLY - the old 30s skill cooldown after the
 # otherworld ended is gone (user request). Possess cooldown (15s) stays.
 Check "taiyuan: no skill cooldown after the otherworld (frenzy = energy only)" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)endRealm.{0,900}?setSkillCooldownTicks\(0\)') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\state\TaiyuanRoleData.java')) -match '(?s)canUseUltimate.{0,200}?energy >= ULT_COST'))
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)endRealm.{0,900}?setSkillCooldownTicks\(0\)') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanRoleData.java')) -match '(?s)canUseUltimate.{0,200}?energy >= ULT_COST'))
 Check "taiyuan: realm grants Speed III and applies a 15s possess cooldown" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'MOVEMENT_SPEED, ticks, 2') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'setPossessCooldownTicks\(Math\.max\(data\.getPossessCooldownTicks\(\), 15 \* 20\)\)'))
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'MOVEMENT_SPEED, ticks, 2') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'setPossessCooldownTicks\(Math\.max\(data\.getPossessCooldownTicks\(\), 15 \* 20\)\)'))
 Check "taiyuan: Y key leaves the otherworld early" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\TaiyuanControlKeys.java')) -match 'GLFW_KEY_Y') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) -match '(?s)State\.REALM\) \{.{0,200}?endRealm'))
 Check "taiyuan: blackout item is the LAST shop entry" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanShop.java')) -match '(?s)LOCKPICK\.getDefaultInstance\(\).{0,200}?BLACKOUT')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanShop.java')) -match '(?s)LOCKPICK\.getDefaultInstance\(\).{0,200}?BLACKOUT')
 Check "voice: possessed voice is rerouted to the host like the pelican" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\VoiceIsolationMixin.java')) -match 'paranoidEvent') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\VoiceIsolationMixin.java')) -match 'sendLocationalSoundPacketTo'))
@@ -284,7 +286,7 @@ Check "voice: common mixin config registered" `
 Check "taiyuan: untargetable mixin is packaged + registered in the COMMON config" `
     (($names -contains 'net/xiaoyu/addon/mixin/UntargetableWhileHeldMixin.class') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\resources\xiaoyu.mixins.json')) -match 'UntargetableWhileHeldMixin'))
-$tyMechEarly = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java'))
+$tyMechEarly = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java'))
 Check "taiyuan: possession shrinks the hitbox like Amon (SCALE x0.45, restored)" `
     ((($tyMechEarly -match 'Attributes\.SCALE') -and ($tyMechEarly -match '0\.45D')) -and `
      ($tyMechEarly -match 'restorePossessionScale'))
@@ -293,7 +295,7 @@ Check "taiyuan: possession body is rejected server-side (use + attack events)" `
     ((([regex]::Matches($tyEvtEarly, 'isUntouchableTaiyuan')).Count -ge 3) -and `
      ($tyEvtEarly -match 'UseEntityCallback') -and ($tyEvtEarly -match 'AttackEntityCallback'))
 Check "voice: possessed voice always leaves the hidden spectators voice group" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'VoiceGroupCompat\.leaveGroup') -and `
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'VoiceGroupCompat\.leaveGroup') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\compat\VoiceGroupCompat.java')) -match 'TrainVoicePlugin'))Check "sound: drone mute only targets SoundManager#play" `
     (($droneMixin -match '@Mixin\(SoundManager\.class\)') -and ($droneMixin -match 'method = "play"'))Check "sound: frenzy sound only fires from the taiyuan ultimate path" `
     (($frenzySrc -match 'startPsycho\(\)') -and ($frenzySrc -match 'broadcastFrenzySound\(player\)'))Check "sound: entering the otherworld plays it for everyone" `
@@ -317,11 +319,11 @@ if ($mixinsEntry) {
 }
 
 # ---- Yaoji (second role, 2026-10-16) ----
-Check "yaoji: role class packaged" ($names -contains 'net/xiaoyu/addon/role/catalog/YaqiRoles.class')
-Check "yaoji: shop class packaged" ($names -contains 'net/xiaoyu/addon/role/action/YaqiShop.class')
-Check "yaoji: role data packaged" ($names -contains 'net/xiaoyu/addon/role/state/YaqiRoleData.class')
-Check "yaoji: animal state table packaged" ($names -contains 'net/xiaoyu/addon/role/state/YaqiAnimalState.class')
-Check "yaoji: animal form enum packaged" ($names -contains 'net/xiaoyu/addon/role/state/AnimalForm.class')
+Check "yaoji: role class packaged" ($names -contains 'net/xiaoyu/addon/role/YaqiRoles.class')
+Check "yaoji: shop class packaged" ($names -contains 'net/xiaoyu/addon/role/YaqiShop.class')
+Check "yaoji: role data packaged" ($names -contains 'net/xiaoyu/addon/role/YaqiRoleData.class')
+Check "yaoji: animal state table packaged" ($names -contains 'net/xiaoyu/addon/role/YaqiAnimalState.class')
+Check "yaoji: animal form enum packaged" ($names -contains 'net/xiaoyu/addon/role/AnimalForm.class')
 Check "yaoji: events packaged" ($names -contains 'net/xiaoyu/addon/event/YaqiEvents.class')
 Check "yaoji: animal sync payload packaged" ($names -contains 'net/xiaoyu/addon/network/YaqiAnimalSyncPayload.class')
 Check "yaoji: transform request payload packaged" ($names -contains 'net/xiaoyu/addon/network/YaqiTransformC2SPacket.class')
@@ -414,7 +416,7 @@ Check "client entrypoint wired" ($fmj -match 'net\.xiaoyu\.addon\.client\.Xiaoyu
 # Managed registration: the role is declared through habitrain_core's role-extension entrypoint,
 # NOT through a direct TMMRoles.registerRole() call in the mod initializer.
 Check "habitrain:role_extensions entrypoint wired" `
-    ($fmj -match '"habitrain:role_extensions"\s*:\s*\[\s*"net\.xiaoyu\.addon\.role\.catalog\.HabitrainRoleProvider"')
+    ($fmj -match '"habitrain:role_extensions"\s*:\s*\[\s*"net\.xiaoyu\.addon\.role\.HabitrainRoleProvider"')
 
 $zh = $zip.GetEntry('assets/xiaoyu/lang/zh_cn.json'); $r2 = New-Object IO.StreamReader($zh.Open()); $zhText = $r2.ReadToEnd(); $r2.Close()
 $en = $zip.GetEntry('assets/xiaoyu/lang/en_us.json'); $r3 = New-Object IO.StreamReader($en.Open()); $enText = $r3.ReadToEnd(); $r3.Close()
@@ -558,7 +560,7 @@ New-Item -ItemType Directory -Force -Path $extract | Out-Null
 Set-Location -LiteralPath $extract
 & $jartool xf $dev 2>&1 | Out-Null
 
-$roles = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.catalog.AddonRoles' 2>&1 | Out-String
+$roles = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonRoles' 2>&1 | Out-String
 Check "role: no special-map gate (it would bypass the egg gate)" (-not ($roles -match 'CAN_JUMP'))
 Check "role: vigilante team (setVigilanteTeam)" ($roles -match 'setVigilanteTeam')
 Check "role: revolver-pickup setter is CALLED (value not asserted by bytecode)" ($roles -match 'setCanPickUpRevolver')
@@ -572,19 +574,19 @@ Check "role: bow/crossbow kill allowed (setCanKillWithBowAndCrossbow)" ($roles -
 Check "role: auto money enabled (setCanAutoAddMoney)" ($roles -match 'setCanAutoAddMoney')
 Check "role: not randomable by other roles" ($roles -match 'setCanBeRandomedByOtherRoles')
 
-$roles1 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.catalog.AddonRoles$1' 2>&1 | Out-String
+$roles1 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonRoles$1' 2>&1 | Out-String
 Check "role: getDefaultItems overridden" ($roles1 -match 'getDefaultItems')
 Check "role: initial item references AddonItems" ($roles1 -match 'AddonItems')
 Check "role: shop override present (getShopEntries)" ($roles1 -match 'getShopEntries')
 Check "role: poison-arrow price literal 75 (bipush 75)" ($roles1 -match 'bipush\s+75')
 Check "role: shop entry built from AddonItems.poisonArrow" ($roles1 -match 'poisonArrow')
 
-$shop = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.catalog.AddonRoles$1$1' 2>&1 | Out-String
+$shop = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonRoles$1$1' 2>&1 | Out-String
 Check "shop: onBuy overridden" ($shop -match 'onBuy')
 Check "shop: hold-limit check via countItem" ($shop -match 'countItem')
 Check "shop: grants item via insertStackInFreeSlot" ($shop -match 'insertStackInFreeSlot')
 
-$skills = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.action.AddonSkills' 2>&1 | Out-String
+$skills = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonSkills' 2>&1 | Out-String
 Check "skill: unified RoleSkill used" ($skills -match 'RoleSkill')
 # Two cooldowns now differ on purpose: the moon-sun wheel stays 80s (bipush), the awakening skill is 240s
 # (user 2026-09-14) - and 240 does NOT fit in bipush, so it must show up as sipush. Asserting the wrong
@@ -650,7 +652,7 @@ Check "item: poison arrow name key shipped" ($items -match 'item\.xiaoyu\.poison
 Check "item: isPoisonArrow helper present" ($items -match 'isPoisonArrow')
 Check "item: poison arrow max stack component set" ($items -match 'MAX_STACK_SIZE')
 
-$data = & $javap -p -cp $extract 'net.xiaoyu.addon.role.state.ChanghongXianRoleData' 2>&1 | Out-String
+$data = & $javap -p -cp $extract 'net.xiaoyu.addon.role.ChanghongXianRoleData' 2>&1 | Out-String
 Check "roledata: writeToSyncNbt overridden" ($data -match 'writeToSyncNbt')
 Check "roledata: readFromSyncNbt overridden" ($data -match 'readFromSyncNbt')
 
@@ -658,14 +660,14 @@ Check "roledata: readFromSyncNbt overridden" ($data -match 'readFromSyncNbt')
 # Bug fixed 2026-10-16: the mist skill was declared with cooldownSeconds(1) while a separate 100s timer
 # lived in YaqiRoleData. The skill HUD reads SREAbilityPlayerComponent (fed by definition.cooldownTicks),
 # so it showed "ready" the whole time even though the ability was unusable.
-$yaqiData = & $javap -p -cp $extract 'net.xiaoyu.addon.role.state.YaqiRoleData' 2>&1 | Out-String
+$yaqiData = & $javap -p -cp $extract 'net.xiaoyu.addon.role.YaqiRoleData' 2>&1 | Out-String
 Check "yaoji: RoleData has NO mist cooldown field (single source of truth)" `
     (-not ($yaqiData -match 'MistCooldown|getMistCooldownTicks'))
 Check "yaoji: RoleData still owns the transform cooldown" ($yaqiData -match 'getTransformCooldownTicks')
 
 # Check the SOURCE + the DELIVERABLE jar, not $extract: the dev jar is a stale hand-made artifact in this
 # project (see README), so bytecode-level source assertions must not rely on it.
-$yaqiSkillsSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\YaqiSkills.java')
+$yaqiSkillsSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YaqiSkills.java')
 $yaqiSkillsCode = Get-JavaCodeOnly $yaqiSkillsSrc
 Check "yaoji: mist skill declares cooldownSeconds(MIST_COOLDOWN_SECONDS)" `
     ($yaqiSkillsCode -match '\.cooldownSeconds\(MIST_COOLDOWN_SECONDS\)')
@@ -674,7 +676,7 @@ Check "yaoji: mist cooldown seconds = 100 (not a placeholder like 1)" `
 Check "yaoji: no leftover 1-second placeholder cooldown" `
     (-not ($yaqiSkillsCode -match '\.cooldownSeconds\(1\)'))
 # Bytecode cross-check on the shipped jar: cooldownSeconds must receive 100 (bipush 100 right before it).
-$yaqiSkillsJar = & $javap -p -c -cp $jar 'net.xiaoyu.addon.role.action.YaqiSkills' 2>&1 | Out-String
+$yaqiSkillsJar = & $javap -p -c -cp $jar 'net.xiaoyu.addon.role.YaqiSkills' 2>&1 | Out-String
 Check "yaoji: shipped jar passes 100 into RoleSkill.Builder.cooldownSeconds" `
     ($yaqiSkillsJar -match 'bipush\s+100\s*\r?\n\s*\d+:\s+invokevirtual.*cooldownSeconds')
 
@@ -725,13 +727,13 @@ Check "main: registers events" ($main -match 'AddonEvents')
 # Guard against someone re-adding a direct TMMRoles.registerRole() call here.
 Check "main: no direct TMMRoles.registerRole call" (-not ($main -match 'registerRole'))
 
-$provider = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.catalog.HabitrainRoleProvider' 2>&1 | Out-String
+$provider = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.HabitrainRoleProvider' 2>&1 | Out-String
 Check "provider: implements RoleExtensionEntrypoint" ($provider -match 'RoleExtensionEntrypoint')
 Check "provider: delegates to AddonRoles.registerViaHabitrain" ($provider -match 'registerViaHabitrain')
 Check "provider: requiresClient() returns false (no managed client declarations)" ($provider -match 'requiresClient')
 
 # ---- Yaoji source-level switches that bytecode alone cannot prove ----
-$yaqiRolesPath = Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\YaqiRoles.java'
+$yaqiRolesPath = Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YaqiRoles.java'
 if (Test-Path -LiteralPath $yaqiRolesPath) {
   $yaqiRolesCode = Get-JavaCodeOnly (Read-Utf8 $yaqiRolesPath)
   # -1 means "no probability gate": SRERole.getRoundMaxCount() only rolls when chance >= 0,
@@ -774,14 +776,14 @@ if (Test-Path -LiteralPath $yaqiRolesPath) {
       (-not ($yaqiRolesCode -match 'setSpecialVigilante'))
   # The transform cooldown lives in YaqiRoleData, not in a key-bound skill (it is triggered by clicking
   # an avatar in the inventory), so assert the tick constants there: 75s*20 = 1500 / 100s*20 = 2000.
-  $yaqiDataSrc2 = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\state\YaqiRoleData.java')
+  $yaqiDataSrc2 = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YaqiRoleData.java')
   $yaqiDataCode2 = Get-JavaCodeOnly $yaqiDataSrc2
   Check "yaoji: transform cooldown = 75s (1500 ticks)" `
       ($yaqiDataCode2 -match 'TRANSFORM_COOLDOWN_TICKS\s*=\s*75\s*\*\s*20')
   Check "yaoji: mist cooldown unchanged at 100s (2000 ticks)" `
       ($yaqiDataCode2 -match 'MIST_COOLDOWN_TICKS\s*=\s*100\s*\*\s*20')
   # Domain price (user changed 400 -> 150 on 2026-10-17).
-  $yaqiShopSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\YaqiShop.java')
+  $yaqiShopSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YaqiShop.java')
   $yaqiShopCode = Get-JavaCodeOnly $yaqiShopSrc
   Check "yaoji: domain price = 150" ($yaqiShopCode -match 'DOMAIN_PRICE\s*=\s*150')
   Check "yaoji: domain entry charges DOMAIN_PRICE (not a hardcoded number)" `
@@ -825,19 +827,19 @@ Check "ui: does NOT block useItemOn / interact (doors + ghost possession preserv
 Check "yaoji: item ban does NOT rely on USED_BANED (that would also block doors)" `
     (-not ($yaqiEvtCode2 -match 'ModEffects\.USED_BANED'))
 # ================= taiyuan shangqing (killer / possess) =================
-$tyRolesSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\TaiyuanRoles.java')
+$tyRolesSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanRoles.java')
 $tyRolesCode = Get-JavaCodeOnly $tyRolesSrc
-$tyDataSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\state\TaiyuanRoleData.java')
+$tyDataSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanRoleData.java')
 $tyDataCode = Get-JavaCodeOnly $tyDataSrc
-$tyMechSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')
+$tyMechSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')
 $tyMechCode = Get-JavaCodeOnly $tyMechSrc
-$tyShopSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanShop.java')
+$tyShopSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanShop.java')
 $tyShopCode = Get-JavaCodeOnly $tyShopSrc
 $tyEvtSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')
 $tyEvtCode = Get-JavaCodeOnly $tyEvtSrc
 
 Check "taiyuan: registered from AddonRoles" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')) -match 'TaiyuanRoles\.register\(registrar\)')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')) -match 'TaiyuanRoles\.register\(registrar\)')
 Check "taiyuan: killer faction (isInnocent=false, canUseKiller=true)" `
     ($tyRolesCode -match 'new NormalRole\(\s*TAIYUAN_ID,\s*ROLE_COLOR,\s*false,\s*true,')
 Check "taiyuan: no stamina bar (Integer.MAX_VALUE)" `
@@ -850,7 +852,7 @@ Check "taiyuan: mark range = 2 blocks" ($tyDataCode -match 'MARK_RANGE\s*=\s*2\.
 # 2026-10-25: marking now behaves like the monitor role's crosshair pick (aim at a player and
 # press G). The pick itself is replayed SERVER-side instead of trusting a client UUID packet:
 # a forged UUID would let a cheater mark anyone anywhere, and a mark unlocks a long-range possess.
-$tySkillsSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java'))
+$tySkillsSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java'))
 Check "taiyuan: mark pick is a server-side crosshair ray from the eye" `
     (($tySkillsSrc -match 'getEyePosition\(\)') -and ($tySkillsSrc -match 'getViewVector\(1\.0f\)\s*\.scale\(reach\)'))
 Check "taiyuan: mark reach follows the entity interaction range (crosshair parity)" `
@@ -889,8 +891,8 @@ Check "taiyuan: ultimate cost = 300 energy" ($tyDataCode -match 'ULT_COST\s*=\s*
 # 2026-10-24: gate must use isKiller(), NOT canUseKiller()/isNeutralForKiller() - armed civilians
 # and the vigilante also have canUseKiller()=true and were wrongly denied the +50.
 Check "taiyuan: kill energy uses isKiller (armed civilians/vigilante still count)" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)onKill.{0,1800}?if \(role\.isKiller\(\)\)') -and `
-     (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)onKill.{0,1800}?isKillerSide')))
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)onKill.{0,1800}?if \(role\.isKiller\(\)\)') -and `
+     (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)onKill.{0,1800}?isKillerSide')))
 Check "taiyuan: knife kill grants 50 energy" `
     ($tyDataCode -match 'ENERGY_PER_KNIFE_KILL\s*=\s*50')
 Check "taiyuan: possession grants 1 energy per second" `
@@ -935,10 +937,10 @@ Check "taiyuan: dead host leads to otherworld (detachToRealm on host death)" `
 # Regression guard for the 2026-10-20 death loop: realDeath() -> killPlayer() -> death event must
 # NOT be intercepted again (it used to re-enter wraith forever).
 # 2026-10-21: wraith is now a REAL role (xiaoyu:youhun), Taiyuan switches into it.
-$youhunRoles = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\YouhunRoles.java')
-$youhunMech = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')
+$youhunRoles = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunRoles.java')
+$youhunMech = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')
 Check "youhun: role registered through the habitrain registrar" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')) `
         -match 'YouhunRoles\.register\(registrar\)')
 Check "youhun: never random-spawns (official flags)" `
     (($youhunRoles -match 'setHiddenForRoleRotation\(true\)') -and `
@@ -973,7 +975,7 @@ Check "youhun: no economy profile registered" `
 # 2026-10-21 final spec: the 15s survival timer FREEZES while possessing (resumes if the host dies);
 # usurping a living host kills them WITHOUT leaving a body; the skin comes from the source mod's
 # split-personality component, which PlayerResetMixin clears on every resetPlayer (round end).
-$youhunRoleDataFile = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\state\YouhunRoleData.java')
+$youhunRoleDataFile = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunRoleData.java')
 Check "youhun: survival timer frozen while possessing (separate hold timer)" `
     (($youhunRoleDataFile -match 'holdTicks') -and ($youhunRoleDataFile -match '(?s)state == State\.HOLD.{0,260}?holdTicks--'))
 # 2026-10-21 (revised by the user): if the possessed host dies, the wraith dies with them.
@@ -1015,7 +1017,7 @@ Check "youhun: watch progress payload is registered as S2C" `
 Check "taiyuan: absorb flash payload is registered as S2C" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\network\AddonNetworking.java')) -match 'TaiyuanFxS2C')
 Check "taiyuan: absorbForHost pushes the flash packet" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'TaiyuanFxS2C')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'TaiyuanFxS2C')
 Check "taiyuan: energy HUD draws the 3 mark dots" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\TaiyuanHud.java')) -match 'MARK_DOTS') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\TaiyuanHud.java')) -match 'getMarks\(\)\.size\(\)'))
@@ -1036,15 +1038,15 @@ Check "taiyuan: skill list uses the real Y binding for leave-realm" `
 Check "taiyuan: skill list uses Shift + ability key for frenzy" `
     (($tySkillListSrc -match 'keyShift\.getTranslatedKeyMessage') -and ($tySkillListSrc -match 'abilityBind'))
 Check "taiyuan: official skill HUD row is turned off" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java')) -match '\.showOnHud\(false\)')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java')) -match '\.showOnHud\(false\)')
 Check "taiyuan: skill list HUD is registered on the client" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\XiaoyuAddonClient.java')) -match 'TaiyuanSkillListHud\.register\(\)')
 # 2026-10-23: stealth messages must NEVER go to chat (they persist in the chat log and are easy to
 # spot; talk-bubble mods can also surface them). Everything private goes through the action bar.
 $stealthMsgSrc = @(
-    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')),
-    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')),
-    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java'))
+    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')),
+    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')),
+    (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java'))
 ) -join "`n"
 Check "taiyuan/youhun: private state messages never use CHAT (action bar only)" `
     (-not ($stealthMsgSrc -match '(?s)displayClientMessage\([^;]*?,\s*false\);'))
@@ -1054,15 +1056,15 @@ Check "taiyuan/youhun: private state messages never use CHAT (action bar only)" 
 # The leftovers were SKILL_BANED + USED_BANED (no knife/skills) and NOSTALGIST_BACKWORLD (realm filter).
 Check "taiyuan: forced role change is caught by ModdedRoleRemoved + a per-tick sweep" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) -match 'ModdedRoleRemoved\.EVENT\.register') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'sweepLeakedState') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'sweepLeakedState') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\AddonEvents.java')) -match 'sweepLeakedState'))
 Check "taiyuan: role-lost cleanup clears the bans/filter that broke knife & skills" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)cleanupRoleLost.{0,900}?SKILL_BANED.{0,400}?NOSTALGIST_BACKWORLD')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)cleanupRoleLost.{0,900}?SKILL_BANED.{0,400}?NOSTALGIST_BACKWORLD')
 Check "youhun: hold only starts from WRAITH (no refresh, corpse broadcast fires once)" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')) -match '(?s)boolean startHold.{0,700}?State\.WRAITH')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')) -match '(?s)boolean startHold.{0,700}?State\.WRAITH')
 Check "youhun: usurp is NOT announced to the lobby (blending in)" `
-    (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')) -match 'usurp_broadcast') -and `
-     -not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'usurp_broadcast'))
+    (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')) -match 'usurp_broadcast') -and `
+     -not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'usurp_broadcast'))
 Check "taiyuan/youhun: possession success is COMPLETELY silent (no chat, no action bar)" `
     ((-not ($tyMechEarly -match 'possess_start')) -and (-not ($stealthMsgSrc -match 'youhun\.hold_start')))
 # 2026-10-23: possession locks the camera onto the host; when the round ends the host entity is
@@ -1086,7 +1088,7 @@ Check "taiyuan: watch + flash HUD classes packaged" `
 Check "taiyuan: skin clear packet is registered as S2C" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\network\AddonNetworking.java')) -match 'SkinClearS2C')
 Check "taiyuan: skin restore broadcasts the explicit clear packet" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\SkinBorrow.java')) -match 'SkinClearS2C')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\SkinBorrow.java')) -match 'SkinClearS2C')
 Check "taiyuan: client clears its LOCAL skin copy on restore" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\SkinBorrowClient.java')) -match 'maybeGet')
 Check "youhun: possession broadcasts a vanilla title + subtitle hint" `
@@ -1115,7 +1117,7 @@ Check "taiyuan: damage layer no longer cancels host damage" `
     ($youhunMech -match 'SkinSplitPersonalityComponent')Check "youhun: 15s timer owned by the role" `
     ($youhunRoles -match '(?s)case WRAITH.{0,400}?die\(player, data, null, "wraith_timeout"\)|YouhunMechanics\.tick')
 Check "taiyuan: lethal hit switches role to the wraith instead of a GHOST state" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) `
         -match '(?s)public static void enterGhost.{0,600}?YouhunMechanics\.becomeWraith')
 Check "youhun: right-click possession handled on the wraith role" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) `
@@ -1123,7 +1125,7 @@ Check "youhun: right-click possession handled on the wraith role" `
 # 2026-10-21 compatibility review: once Taiyuan becomes the wraith role, leftover Taiyuan state
 # must not be able to act (stale RoleData persists across role switches).
 Check "compat: G skill is gated by the current role (wraith cannot cast it)" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java')) `
         -match '(?s)isTaiyuan\(game, player\)')
 Check "compat: death handler only intercepts actual taiyuan" `
     ($tyEvtCode -match '(?s)handleTaiyuanDeath.{0,400}?isTaiyuan\(game, sp\)')
@@ -1156,18 +1158,18 @@ Check "taiyuan: vanilla damage on the possessing body changes no state" `
 # so PossessingAliveCheckMixin patches isPlayerAliveAndSurvivalIgnoreShitSplit (exactly what the
 # Pelican does for swallowed players). Realm (otherworld) intentionally stays ADVENTURE.
 Check "taiyuan: possession switches to SPECTATOR (real no-entity) + alive check patched" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)shrinkForPossession\(player\);.{0,600}?GameType\.SPECTATOR') -and `
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)shrinkForPossession\(player\);.{0,600}?GameType\.SPECTATOR') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\PossessingAliveCheckMixin.java')) -match 'isPlayerAliveAndSurvivalIgnoreShitSplit') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\resources\xiaoyu.mixins.json')) -match 'PossessingAliveCheckMixin'))
 # 2026-10-23: restoreBody() flips SPECTATOR back to ADVENTURE. For a player who is genuinely DEAD
 # (spectator = corpse) that call would revive them, so only granted (possession-owned) spectators
 # may be restored.
 Check "taiyuan: only granted spectators are restored to ADVENTURE" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)SPECTATOR_GRANTED\.add\(player\.getUUID\(\)\)') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)GameType\.SPECTATOR\s*\n\s*&&\s*SPECTATOR_GRANTED\.remove') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)cleanupAfterDeath.{0,900}?SPECTATOR_GRANTED\.remove'))
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)SPECTATOR_GRANTED\.add\(player\.getUUID\(\)\)') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)GameType\.SPECTATOR\s*\n\s*&&\s*SPECTATOR_GRANTED\.remove') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)cleanupAfterDeath.{0,900}?SPECTATOR_GRANTED\.remove'))
 Check "taiyuan: realm must NOT become spectator" `
-    (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match '(?s)detachToRealm.{0,1200}?GameType\.SPECTATOR'))
+    (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match '(?s)detachToRealm.{0,1200}?GameType\.SPECTATOR'))
 # 2026-10-23: the win check uses isPlayerEliminated() (direct isSpectator test), NOT
 # isPlayerAliveAndSurvival. Without patching it, the last killer (taiyuan) possessing -> PASSENGERS win.
 $aliveMixinSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\PossessingAliveCheckMixin.java')
@@ -1180,7 +1182,7 @@ Check "taiyuan: possessing taiyuan is not sent to the dead-players voice group" 
 Check "taiyuan: possessing taiyuan is NOT eliminated (killer win not stolen)" `
     (($elimCount -ge 2) -and ($aliveMixinSrc -match 'isPlayerSpectatingOrCreativeIgnoreShitSplit'))
 Check "taiyuan: spectator possession keeps a maintenance tick + its own G/E packets" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'maintainPossessions') -and `
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'maintainPossessions') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\network\TaiyuanDetachC2S.java')) -match 'taiyuan_detach') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) -match 'TaiyuanDetachC2S\.ID') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\TaiyuanControlKeys.java')) -match 'TaiyuanPossessScreen'))
@@ -1188,17 +1190,17 @@ Check "taiyuan: spectator possession keeps a maintenance tick + its own G/E pack
 # also be unselectable; only while HOLD, since a free wraith must stay killable.
 Check "youhun: held wraith is unpickable + cannot pick up items (HELD marker)" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\XiaoyuEffects.java')) -match 'taiyuan_held') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\YouhunMechanics.java')) -match 'isHoldingBody') -and `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')) -match 'isHoldingBody') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\UntargetableWhileHeldMixin.java')) -match 'hasHeld') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\NoPickupWhilePossessingMixin.java')) -match 'isHoldingBody'))
 Check "taiyuan: possessed body cannot pick up items (ItemEntity#playerTouch mixin)" `
     (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\mixin\NoPickupWhilePossessingMixin.java')) -match 'playerTouch') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\resources\xiaoyu.mixins.json')) -match 'NoPickupWhilePossessingMixin') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'isPossessingBody'))
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'isPossessingBody'))
 Check "taiyuan: killing the possessed body is silently cancelled (no wraith conversion)" `
     (-not ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) -match '(?s)State\.POSSESSING\) \{.{0,900}?enterGhost'))
 Check "taiyuan: forced death releases possession leftovers" `
-    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) -match 'cleanupAfterDeath') -and `
+    (((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) -match 'cleanupAfterDeath') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\TaiyuanEvents.java')) -match 'OnPlayerDeath\.EVENT\.register'))
 Check "youhun: post-shield death converts a non-possessing taiyuan into a wraith" `
     ($tyEvtCode -match '(?s)handlePostShieldTaiyuanDeath.{0,1500}?enterGhost\(sp, data, killer\)')
@@ -1221,7 +1223,7 @@ Check "taiyuan: otherworld blocks left-click attacks (baton / bone staff)" `
     ($tyEvtCode -match 'AttackEntityCallback')
 Check "taiyuan: no 30s skill cooldown after the otherworld (energy-only frenzy)" `
     (-not ($tyMechCode -match 'setSkillCooldownTicks\(Math\.max\(data\.getSkillCooldownTicks\(\), 30 \* 20\)\)'))Check "taiyuan: otherworld bans the ability key" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\TaiyuanMechanics.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanMechanics.java')) `
         -match '(?s)applyRealmBans.{0,600}?SKILL_BANED')
 Check "taiyuan: otherworld only allows the smoke grenade" `
     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\XiaoyuActionGate.java')) `
@@ -1229,7 +1231,7 @@ Check "taiyuan: otherworld only allows the smoke grenade" `
 Check "taiyuan: skill cooldown starts when the otherworld ends" `
     ($tyMechCode -match '(?s)public static void endRealm.{0,1400}?setSkillCooldownTicks')
 Check "taiyuan: G is rejected while the skill cooldown runs" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\TaiyuanSkills.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\TaiyuanSkills.java')) `
         -match '(?s)getSkillCooldownTicks\(\) > 0.{0,300}?return false')Check "taiyuan: 30s possession lock after the otherworld ends" `
     ($tyMechCode -match '(?s)public static void endRealm.{0,900}?setPossessCooldownTicks')Check "taiyuan: 10s possession lock after frenzy ends" `
     (($tyMechCode -match 'PSYCHO_LAST') -and `
@@ -1241,7 +1243,7 @@ Check "taiyuan: G is rejected while the skill cooldown runs" `
 Check "taiyuan: otherworld ends straight back to NORMAL (no post-realm weapon lock)" `
     ($tyMechCode -match '(?s)public static void endRealm.{0,600}?State\.NORMAL')Check "taiyuan: usurp switches to vanilla killer" `
     (($tyMechCode -match 'TMMRoles\.KILLER') -and ($tyMechCode -match 'setRoles'))# Usurp must inherit the host's skin (split-personality "skin appear as" mechanic).
-$skinBorrowSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\SkinBorrow.java'))
+$skinBorrowSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\SkinBorrow.java'))
 Check "taiyuan: usurp inherits host skin via SkinBorrow" `
     (($skinBorrowSrc -match 'setSkinToAppearAs') -and `
      ($skinBorrowSrc -match 'SkinSplitPersonalityComponent') -and `
@@ -1258,7 +1260,7 @@ Check "taiyuan: skin UUID captured BEFORE the corpse is discarded" `
     ($tyMechCode -match '(?s)getPlayerUuid\(\).{0,2000}?target\.discard\(\)')
 # 2026-10-24: usurp also inherits the host's NAME, otherwise the kill feed / crosshair HUD
 # still says "Taiyuan Shangqing" and everyone knows who took the body.
-$disguiseSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\DisguiseNames.java'))
+$disguiseSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\DisguiseNames.java'))
 $disguiseClientSrc = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\client\UsurpNameClient.java'))
 Check "taiyuan: usurp inherits the host name via DisguiseNames" `
     (($tyMechCode -match 'DisguiseNames\.apply') -and ($youhunMech -match 'DisguiseNames\.apply'))
@@ -1275,7 +1277,7 @@ Check "taiyuan: fake name is restored when the round ends" `
     (($disguiseSrc -match 'restoreIfRoundOver') -and `
      ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\event\AddonEvents.java')) `
         -match 'DisguiseNames\.restoreIfRoundOver') -and `
-     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\behavior\AddonRoundCleanup.java')) `
+     ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoundCleanup.java')) `
         -match 'DisguiseNames\.restoreIfRoundOver'))
 # 2026-10-21: ghost-hold mirrors the pelican (spectator + camera locked + no movement),
 # and on success Taiyuan returns to where it stood (switches class in place).
@@ -1478,7 +1480,7 @@ Check "client sounds: ticking is client-local (SimpleSoundInstance, self only)" 
     (($csounds -match 'SimpleSoundInstance') -and ($csounds -match 'MOON_SUN_TICK'))
 Check "client sounds: gated on the synced window state" ($csounds -match 'isMoonSunWindowActive')
 
-$spawninfo = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.config.AddonSpawnInfoConfig' 2>&1 | Out-String
+$spawninfo = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonSpawnInfoConfig' 2>&1 | Out-String
 Check "capture non-empty: AddonSpawnInfoConfig javap" ($spawninfo.Length -gt 300)
 Check "spawninfo: writes through the source config class (SpawnInfoConfig)" ($spawninfo -match 'SpawnInfoConfig')
 Check "spawninfo: writes the roleDetails map (same format as other roles)" ($spawninfo -match 'roleDetails')
@@ -1487,7 +1489,7 @@ Check "spawninfo: existing entry -> upgradeAutoWrittenDefaults -> return (never 
     ($spawninfo -match 'upgradeAutoWrittenDefaults')
 # The source mod never rewrites an entry once present, so a changed code default would silently never
 # take effect. Assert the migration table exists AND carries the yaoji 5000 -> -1 hop.
-$spawninfoSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\config\AddonSpawnInfoConfig.java')
+$spawninfoSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonSpawnInfoConfig.java')
 $spawninfoCode = Get-JavaCodeOnly $spawninfoSrc
 Check "spawninfo: has an auto-written-defaults upgrade table" `
     ($spawninfoCode -match 'AUTO_WRITTEN_CHANCE_UPGRADES')
@@ -1542,7 +1544,7 @@ Check "capture non-empty: XiaoyuInstincts javap" ($instincts.Length -gt 200)
 Check "instinct: reads synced role data (ChanghongXianRoleData)" ($instincts -match 'ChanghongXianRoleData')
 Check "instinct: 20-block radius inlined (ldc 20.0)" ($instincts -match '20\.0')
 
-$skills2 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.action.AddonSkills' 2>&1 | Out-String
+$skills2 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.AddonSkills' 2>&1 | Out-String
 Check "capture non-empty: AddonSkills javap" ($skills2.Length -gt 200)
 Check "skill: shifted skill wired (sneak + G)" ($skills2 -match 'shifted')
 Check "skill: awaken skill id shipped (changhong_guanri)" ($skills2 -match 'changhong_guanri')
@@ -1551,7 +1553,7 @@ Check "skill: awaken does NOT grant any jump effect (no .JUMP)" (-not ($skills2 
 Check "skill: awaken starts the 10s state (startAwaken)" ($skills2 -match 'startAwaken')
 Check "skill: awaken speed III window inlined as 60 ticks (bipush 60)" ($skills2 -match 'bipush\s+60')
 
-$data2 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.state.ChanghongXianRoleData' 2>&1 | Out-String
+$data2 = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.ChanghongXianRoleData' 2>&1 | Out-String
 Check "capture non-empty: ChanghongXianRoleData javap" ($data2.Length -gt 200)
 Check "data: awaken state accessors (isAwakenActive + clearAwaken)" (($data2 -match 'isAwakenActive') -and ($data2 -match 'clearAwaken'))
 Check "data: awaken duration inlined as 200 ticks (sipush 200)" ($data2 -match 'sipush\s+200')
@@ -1572,7 +1574,7 @@ Check "item: bow durability 382 (sipush 382)" ($items -match 'sipush\s+382')
 
 # ---------- 3. source-level assertions (values the bytecode cannot prove) ----------
 if ($env:V_ADDON) {
-  $rolesTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')
+  $rolesTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')
   $itemsTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\item\AddonItems.java')
   Check "src: gun pickup explicitly DISABLED" ($rolesTxt -match '\.setCanPickUpRevolver\(false\)')
   Check "src: no leftover gun-pickup enable" (-not ($rolesTxt -match '\.setCanPickUpRevolver\(true\)'))
@@ -1626,7 +1628,7 @@ if ($env:V_ADDON) {
     Check "src: cleanup call is clearRoundState" ($eventsTxt -match 'clearRoundState')
   }
 
-  $skillsTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\action\AddonSkills.java')
+  $skillsTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonSkills.java')
   Check "src: awaken skill is shifted (sneak + G)" ($skillsTxt -match '\.shifted\(true\)')
   Check "src: awaken speed amplifier = III" ($skillsTxt -match 'AWAKEN_SPEED_AMPLIFIER\s*=\s*2')
   Check "src: awaken applies MOVEMENT_SPEED" ($skillsTxt -match 'MobEffects\.MOVEMENT_SPEED')
@@ -1845,7 +1847,7 @@ Check "src: no leftover isEggEnabled / setRoleMaximum meddling" `
 
   # Compile-time constants get INLINED into consumer bytecode (javap -c cannot show the declaration),
   # so the numeric truth of those constants is asserted at the SOURCE layer instead.
-  $dataTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\state\ChanghongXianRoleData.java')
+  $dataTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\ChanghongXianRoleData.java')
   Check "src: awaken duration constant = 20 * 10 (10s)" ($dataTxt -match 'AWAKEN_DURATION_TICKS\s*=\s*20 \* 10')
   Check "src: speed III window constant = 20 * 3 (3s)" ($dataTxt -match 'AWAKEN_SPEED_TICKS\s*=\s*20 \* 3')
   Check "src: reveal radius constant = 20.0D" ($dataTxt -match 'AWAKEN_INSTINCT_RADIUS\s*=\s*20\.0D')
@@ -2073,7 +2075,7 @@ Check "src: no leftover isEggEnabled / setRoleMaximum meddling" `
   # NOTE: search ACTIONABLE code only. These files legitimately *document* the old calls in
   # comments/Javadoc (that is the whole point of the migration notes), and an earlier version of
   # this file fell into exactly that trap. Strip line comments, block comments and Javadoc first.
-  $rolesJavaTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')
+  $rolesJavaTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')
   $rolesCode = Get-JavaCodeOnly $rolesJavaTxt
   $skillsCode = Get-JavaCodeOnly $skillsTxt
 
@@ -2128,15 +2130,15 @@ if ($env:V_SRC -and (Test-Path -LiteralPath $env:V_SRC)) {
     Check "parity: ELF kill has NO faction filter either (self-punish kept)" (-not ($elfTxt -match 'canUseKiller|isInnocent'))
   }
 
-  # 2026-10-27: the dispatch terminal gates on habitrain_core's OWN menu gate
-  # (MenuGateApi#isBlocked), the same gate the core config menu uses; the switch lives in
-  # /habi_api menugate (config/habitrain_menu_gate.json), not in an OP level.
+  # Dispatch terminal checks: core MenuGateApi.isBlocked + OP2 / singleplayer owner check (B01).
   $dispAdmin = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\admin\DispatchTerminalAdmin.java'))
-  Check "dispatch: terminal gate is core MenuGateApi.isBlocked" ($dispAdmin -match '!MenuGateApi\.isBlocked\(player\)')
-  Check "dispatch: no OP-level permission check survives on the terminal path" (-not ($dispAdmin -match 'hasPermissions|REQUIRED_PERMISSION|modifyEnableStatusRequiredPermission'))
-  Check "dispatch: both open and apply re-check the gate" ((@([regex]::Matches($dispAdmin, 'if \(!isUnlocked\(player\)\)')).Count) -eq 2)
+  Check "dispatch: terminal gate combines OP/singleplayer-owner and !MenuGateApi.isBlocked" (
+      ($dispAdmin -match '!MenuGateApi\.isBlocked\(player\)') -and
+      ($dispAdmin -match 'hasPermissions\(2\)') -and
+      ($dispAdmin -match 'isSingleplayerOwner'))
+  Check "dispatch: both open and apply re-check the gate" ((@([regex]::Matches($dispAdmin, 'if \(!isUnlocked\(player\)\)')).Count) -ge 2)
   $dispCmd = Get-JavaCodeOnly (Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\XiaoyuAddon.java'))
-  Check "dispatch: /xiaoyu terminal uses the same gate (console still allowed)" (($dispCmd -match 'DispatchTerminalAdmin\s*\.isUnlocked') -and ($dispCmd -match 'getPlayer\(\) == null'))
+  Check "dispatch: /xiaoyu terminal uses the same gate (console/OP2 via command)" ($dispCmd -match 'DispatchTerminalAdmin\s*\.isUnlocked')
 
   # 2026-10-27: the terminal is also listed in the vanilla operator tab, and pushes the
   # enable/disable list to clients after saving, so the official ESC role manager (which reads
@@ -2168,8 +2170,8 @@ function XmlEsc($s) {
 $elapsed = [math]::Round(((Get-Date) - $script:started).TotalSeconds, 3)
 $xml = New-Object System.Text.StringBuilder
 $null = $xml.AppendLine('<?xml version="1.0" encoding="UTF-8"?>')
-$null = $xml.AppendLine(('<testsuite name="xiaoyu-verifier" tests="{0}" failures="{1}" errors="0" skipped="0" time="{2}" timestamp="{3}">' -f `
-    $script:checks, $script:fails, $elapsed, (Get-Date).ToString('s')))
+$null = $xml.AppendLine(('<testsuite name="xiaoyu-verifier" tests="{0}" failures="{1}" errors="0" skipped="{2}" time="{3}" timestamp="{4}">' -f `
+    $script:checks, $script:fails, $script:skips, $elapsed, (Get-Date).ToString('s')))
 foreach ($r in $script:results) {
     $head = '  <testcase classname="net.xiaoyu.addon.verify" name="' + (XmlEsc $r.name) + '" time="0"'
     if ($r.ok) { $null = $xml.AppendLine($head + '/>') }

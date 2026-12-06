@@ -23,6 +23,7 @@ MAPPING = {
     "ChanghongXianRoleData": "state",
     "GaoxiaodiRoleData": "state",
     "HuangRoleData": "state",
+    "HuangThrallRoleData": "state",
     "JiuhuRoleData": "state",
     "TaiyuanRoleData": "state",
     "YaqiAnimalState": "state",
@@ -45,6 +46,7 @@ MAPPING = {
     "YouhunMechanics": "behavior",
     # action：技能、商店、棋盘、变声
     "AddonSkills": "action",
+    "HuangThrallSkills": "action",
     "JiuhuGomoku": "action",
     "JiuhuSkills": "action",
     "JiuhuVoice": "action",

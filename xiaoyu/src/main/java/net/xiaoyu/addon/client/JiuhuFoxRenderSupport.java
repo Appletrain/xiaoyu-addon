@@ -81,12 +81,20 @@ public final class JiuhuFoxRenderSupport {
     public static void tickPresence(Minecraft minecraft) {
         boolean present = false;
         if (minecraft.level != null) {
+            java.util.Set<UUID> aliveFoxIds = FOXES.isEmpty() ? null : new java.util.HashSet<>();
             for (Player player : minecraft.level.players()) {
                 if (JiuhuRoles.isJiuhuClient(player)) {
                     present = true;
-                    break;
+                    if (aliveFoxIds != null) {
+                        aliveFoxIds.add(player.getUUID());
+                    }
                 }
             }
+            if (aliveFoxIds != null) {
+                FOXES.keySet().removeIf(id -> !aliveFoxIds.contains(id));
+            }
+        } else {
+            FOXES.clear();
         }
         JiuhuRoles.setClientHasFox(present);
     }
@@ -108,9 +116,11 @@ public final class JiuhuFoxRenderSupport {
         // 只对自己隐藏（别人看你还是完整的），等价于原版第一人称不画头（小鱼 m03159）。
         fox.setHeadHidden(player == minecraft.player
                 && minecraft.options.getCameraType().isFirstPerson());
+        fox.setCameraDistanceSqr(minecraft.getEntityRenderDispatcher().distanceToSqr(player));
 
         // 假实体不 tick，走路动画与 tickCount 必须由我们喂
-        if (fox.tickCount != player.tickCount) {
+        boolean tickChanged = fox.tickCount != player.tickCount;
+        if (tickChanged) {
             fox.walkAnimation.update(player.walkAnimation.speed(), 1.0F);
             fox.tickCount = player.tickCount;
         }
@@ -146,11 +156,15 @@ public final class JiuhuFoxRenderSupport {
         // 只在物品真的变了才写：LivingEntity#setItemSlot 会走 onEquipItem，每帧无条件写等于
         // 每帧白跑一次装备回调。
         ItemStack mainHand = player.getMainHandItem();
-        if (!ItemStack.matches(fox.getMainHandItem(), mainHand)) {
+        ItemStack foxMain = fox.getMainHandItem();
+        if (foxMain != mainHand && (tickChanged || foxMain.getItem() != mainHand.getItem() || foxMain.getCount() != mainHand.getCount())
+                && !ItemStack.matches(foxMain, mainHand)) {
             fox.setItemSlot(EquipmentSlot.MAINHAND, mainHand);
         }
         ItemStack offHand = player.getOffhandItem();
-        if (!ItemStack.matches(fox.getOffhandItem(), offHand)) {
+        ItemStack foxOff = fox.getOffhandItem();
+        if (foxOff != offHand && (tickChanged || foxOff.getItem() != offHand.getItem() || foxOff.getCount() != offHand.getCount())
+                && !ItemStack.matches(foxOff, offHand)) {
             fox.setItemSlot(EquipmentSlot.OFFHAND, offHand);
         }
 

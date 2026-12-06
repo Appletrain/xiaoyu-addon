@@ -43,9 +43,19 @@ public final class XiaoyuPrelaunch implements PreLaunchEntrypoint {
             if (!Files.isRegularFile(source)) {
                 return;
             }
+            long sourceSize = Files.size(source);
+            if (sourceSize < 256L) {
+                LOGGER.warn("[xiaoyu] preLaunch 跳过空/过小的刷新配置（{} 字节），保留既有备份", sourceSize);
+                return;
+            }
             Path target = FabricLoader.getInstance().getConfigDir().resolve(BACKUP_FILE_NAME);
-            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING);
-            LOGGER.info("[xiaoyu] preLaunch 已备份官方刷新配置：{}（{} 字节）", target, Files.size(target));
+            if (Files.isRegularFile(target) && sourceSize + 512L < Files.size(target)) {
+                LOGGER.warn("[xiaoyu] preLaunch 检测到官方配置体积异常缩小（{} -> {}），保留现有有效备份",
+                        Files.size(target), sourceSize);
+                return;
+            }
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+            LOGGER.info("[xiaoyu] preLaunch 已备份官方刷新配置：{}（{} 字节）", target, sourceSize);
         } catch (Throwable t) {
             LOGGER.warn("[xiaoyu] preLaunch 备份刷新配置失败（不影响游戏运行）: {}", t.toString());
         }

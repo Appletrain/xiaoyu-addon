@@ -1,13 +1,19 @@
 package net.xiaoyu.addon.role.state;
 
+import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.Level;
 
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 /**
  * 被妖姬变形的**受害者**身上的动物状态（服务端权威表）。
  *
@@ -37,15 +43,27 @@ public final class YaqiAnimalState {
     /** 单条变形状态。 */
     public static final class Entry {
         private final AnimalForm form;
+        private final ResourceKey<Level> dimension;
+        private final UUID roundId;
         private int ticks;
 
-        Entry(AnimalForm form, int ticks) {
+        Entry(AnimalForm form, ResourceKey<Level> dimension, UUID roundId, int ticks) {
             this.form = form;
+            this.dimension = dimension;
+            this.roundId = roundId;
             this.ticks = ticks;
         }
 
         public AnimalForm form() {
             return form;
+        }
+
+        public ResourceKey<Level> dimension() {
+            return dimension;
+        }
+
+        public UUID roundId() {
+            return roundId;
         }
 
         public int ticks() {
@@ -63,7 +81,9 @@ public final class YaqiAnimalState {
      */
     public static AnimalForm apply(ServerPlayer victim, RandomSource random) {
         AnimalForm form = AnimalForm.random(random);
-        ACTIVE.put(victim.getUUID(), new Entry(form, YaqiRoleData.ANIMAL_DURATION_TICKS));
+        ResourceKey<Level> dim = victim.serverLevel().dimension();
+        UUID roundId = AddonRoundCleanup.roundId(victim.serverLevel());
+        ACTIVE.put(victim.getUUID(), new Entry(form, dim, roundId, YaqiRoleData.ANIMAL_DURATION_TICKS));
         return form;
     }
 
@@ -100,14 +120,16 @@ public final class YaqiAnimalState {
     public static java.util.Set<UUID> tick(net.minecraft.server.MinecraftServer server) {
         java.util.Set<UUID> ended = new java.util.HashSet<>();
         for (Map.Entry<UUID, Entry> e : ACTIVE.entrySet()) {
+            Entry entry = e.getValue();
             ServerPlayer player = server.getPlayerList().getPlayer(e.getKey());
-            if (player == null) {
-                // 离线：直接丢弃，避免表泄漏
+            if (!isEligibleTarget(player)
+                    || !player.level().dimension().equals(entry.dimension())
+                    || !Objects.equals(entry.roundId(), AddonRoundCleanup.roundId(player.serverLevel()))) {
+                // 离线 / 阵亡 / 进入休息区 / 跨维度 / 跨局：立刻结束变形并触发撤除与清障同步
                 ACTIVE.remove(e.getKey());
                 ended.add(e.getKey());
                 continue;
             }
-            Entry entry = e.getValue();
             if (--entry.ticks <= 0) {
                 ACTIVE.remove(e.getKey());
                 ended.add(e.getKey());
@@ -131,9 +153,9 @@ public final class YaqiAnimalState {
         return ACTIVE.size();
     }
 
-    /** 便捷：该玩家是否还是"本局进行中"的存活玩家（变形只对这类人生效）。 */
+    /** 便捷：该玩家是否还是"本局进行中"的存活且非休息区玩家（变形只对这类人生效）。 */
     public static boolean isEligibleTarget(ServerPlayer target) {
-        if (target == null || !target.isAlive() || target.isSpectator()) {
+        if (target == null || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());

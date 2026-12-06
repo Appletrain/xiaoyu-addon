@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.catalog;
 
+import com.habitrain.core.api.EffectOwnershipApi;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
@@ -34,7 +35,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import net.xiaoyu.addon.role.action.AddonSkills;
+import net.xiaoyu.addon.role.action.HuangThrallSkills;
+import net.xiaoyu.addon.role.action.JiuhuSkills;
+import net.xiaoyu.addon.role.action.TaiyuanSkills;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.behavior.InheritedSkills;
+import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
 import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
 import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
 /**
@@ -195,8 +201,10 @@ public final class AddonRoles {
      */
     private static final Map<UUID, Long> CAST_AT = new ConcurrentHashMap<>();
 
-    /** 角色实例（技能注册依赖它）。由 registrar.add(...) 的返回值写入。 */
+    /** 角色实例（仅在 Core 事务提交后由 {@link #bindCommittedRolesIfReady} 回填）。 */
     public static SRERole CHANGHONG_XIAN;
+
+    private static volatile boolean committedVerified;
 
     private AddonRoles() {
     }
@@ -204,45 +212,121 @@ public final class AddonRoles {
     /**
      * habitrain v2 provider 的注册回调 —— 由 {@link HabitrainRoleProvider#register} 调用。
      *
-     * <p>只做**声明**：构造 {@link RoleDefinition} 并交给 registrar。Core 会负责
-     * {@code TMMRoles.registerRole}、技能注册、目录登记与配置门控。
-     *
-     * <p>⚠️ 本方法在**注册事务**里执行：抛异常会让整批回滚。所以这里不吞异常。
+     * <p><b>纯声明约束：</b>本方法运行在 Core 的 {@code ProviderRegistrationTransaction} 事务中，
+     * 仅负责将 8 个角色的 {@link RoleDefinition} 递交给 {@code registrar}；不得在此处写入全局静态字段、
+     * 挂载伴生职业、初始化继承表或写盘 {@code spawninfo}，避免事务失败回滚后留下半初始化状态。
+     * 上述提交后副作用统一由 {@link #bindCommittedRolesIfReady(String)} 幂等执行。</p>
      */
     public static void registerViaHabitrain(RoleExtensionRegistrar registrar) {
-        // 门禁表（可复制/可继承技能）先建好：万法符与倒戈者运行时查它，不依赖角色注册顺序。
-        InheritedSkills.bootstrap();
+        SRERole stagedChanghong = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 长虹仙声明已提交（待 Core 事务提交）: {} （技能 {} 个）",
+                stagedChanghong == null ? CHANGHONG_XIAN_ID : stagedChanghong.identifier(),
+                AddonSkills.skillSpecs().size());
 
-        // ---------- ① 长虹仙（警长阵营 / 彩蛋→普通角色） ----------
-        RoleDefinition definition = definition();
-        SRERole registered = registrar.add(definition);
-        CHANGHONG_XIAN = registered;
-
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 角色注册完成（habitrain v2 托管）: {} "
-                        + "（警长阵营 / 特殊警长 / 仅可跳跃地图 / 毒箭商店 {} / 技能 {} 个）",
-                registered == null ? CHANGHONG_XIAN_ID : registered.identifier(),
-                POISON_ARROW_PRICE,
-                definition.skills().size());
-
-        // ---------- ② 妖姬（杀手阵营 / 控制型） ----------
         YaqiRoles.register(registrar);
-
-        // ---------- ③ 太渊上卿（杀手阵营 / 附身·夺舍型） ----------
         TaiyuanRoles.register(registrar);
-        YouhunRoles.register(registrar);   // 游魂（太渊的中间形态，不可随机生成）
-
-        // ---------- ④ 荒 + 高小弟（绑定生成的一对，2026-10-31） ----------
-        // 荒是主职业（彩蛋角色，阿蒙同参数），高小弟概率 0，只靠 occupationRole 注入。
+        YouhunRoles.register(registrar);
         HuangRoles.register(registrar);
         GaoxiaodiRoles.register(registrar);
-        HuangRoles.bindCompanion();        // 必须两个都注册完才能挂，且幂等
-
-        // ---------- ⑤ 酒狐（平民 / 主仆·喂食·墓碑，2026-11-29） ----------
         JiuhuRoles.register(registrar);
+    }
 
-        // 把本角色按源 Mod 原生格式补写进 config/starrailexpress-spawninfo.json。
-        // 源 Mod 自己从不 save 这个文件，所以第三方新角色默认不会出现在里面（实测确认）。
+    /**
+     * 在 Core 事务提交后幂等绑定 8 个全局职业引用、验证技能注册完整性并同步伴生/配置文件。
+     *
+     * @return {@code true} 表示全部 8 个职业与声明技能均已就绪并完成绑定；{@code false} 表示尚未提交或不完整
+     */
+    public static synchronized boolean bindCommittedRolesIfReady(String phase) {
+        if (committedVerified
+                && CHANGHONG_XIAN != null && YaqiRoles.YAQI != null
+                && TaiyuanRoles.TAIYUAN != null && YouhunRoles.YOUHUN != null
+                && HuangRoles.HUANG != null && HuangRoles.THRALL != null
+                && GaoxiaodiRoles.GAOXIAODI != null && JiuhuRoles.JIUHU != null) {
+            AddonSpawnInfoConfig.ensureEntry();
+            return true;
+        }
+        List<String> missingRoles = collectMissingRoles();
+        if (!missingRoles.isEmpty()) {
+            return false;
+        }
+        List<String> missingSkills = collectMissingSkills();
+        if (!missingSkills.isEmpty()) {
+            return false;
+        }
+        bindCommittedFields();
+        InheritedSkills.bootstrap();
+        HuangRoles.bindCompanion();
         AddonSpawnInfoConfig.ensureEntry();
+        committedVerified = true;
+        XiaoyuAddon.LOGGER.info(
+                "[xiaoyu] Core 提交后职业绑定与技能冒烟校验通过 (phase={}): 8 个职业与技能全部就绪，当前职业总数={}",
+                phase, TMMRoles.ROLES.size());
+        return true;
+    }
+
+    /**
+     * 用于 {@code SERVER_STARTING} / {@code SERVER_STARTED} / {@code CLIENT_STARTED} 的显式校验：
+     * 若事务曾回滚或技能未提交，清晰报错并拒绝写入半吊子状态，保留重试可能。
+     */
+    public static synchronized boolean verifyCommittedOrLogError(String phase) {
+        if (bindCommittedRolesIfReady(phase)) {
+            return true;
+        }
+        List<String> missingRoles = collectMissingRoles();
+        List<String> missingSkills = collectMissingSkills();
+        XiaoyuAddon.LOGGER.error(
+                "[xiaoyu] Core 职业扩展自检失败 (phase={})：未提交职业={}，未就绪技能={}；已跳过伴生挂载与 spawninfo 写入",
+                phase, missingRoles, missingSkills);
+        return false;
+    }
+
+    private static List<String> collectMissingRoles() {
+        List<String> missing = new ArrayList<>();
+        checkRolePresent(CHANGHONG_XIAN_ID, missing);
+        checkRolePresent(YaqiRoles.YAQI_ID, missing);
+        checkRolePresent(TaiyuanRoles.TAIYUAN_ID, missing);
+        checkRolePresent(YouhunRoles.YOUHUN_ID, missing);
+        checkRolePresent(HuangRoles.HUANG_ID, missing);
+        checkRolePresent(HuangRoles.THRALL_ID, missing);
+        checkRolePresent(GaoxiaodiRoles.GAOXIAODI_ID, missing);
+        checkRolePresent(JiuhuRoles.JIUHU_ID, missing);
+        return missing;
+    }
+
+    private static void checkRolePresent(net.minecraft.resources.ResourceLocation id, List<String> missing) {
+        if (TMMRoles.ROLES.get(id) == null) {
+            missing.add(id.toString());
+        }
+    }
+
+    private static List<String> collectMissingSkills() {
+        List<String> missing = new ArrayList<>();
+        checkSkillCount(CHANGHONG_XIAN_ID, AddonSkills.skillSpecs().size(), missing);
+        checkSkillCount(YaqiRoles.YAQI_ID, AddonSkills.skillSpecsForYaqi().size(), missing);
+        checkSkillCount(TaiyuanRoles.TAIYUAN_ID, TaiyuanSkills.specs().size(), missing);
+        checkSkillCount(HuangRoles.HUANG_ID, WanyeBloodMechanic.skillSpecs().size(), missing);
+        checkSkillCount(HuangRoles.THRALL_ID, HuangThrallSkills.skillSpecs().size(), missing);
+        checkSkillCount(GaoxiaodiRoles.GAOXIAODI_ID, GaoxiaodiRoles.skillSpecs().size(), missing);
+        checkSkillCount(JiuhuRoles.JIUHU_ID, JiuhuSkills.specs().size(), missing);
+        return missing;
+    }
+
+    private static void checkSkillCount(net.minecraft.resources.ResourceLocation id, int expected, List<String> missing) {
+        int actual = io.wifi.starrailexpress.api.RoleSkill.getDefinitions(id).size();
+        if (actual < expected) {
+            missing.add(id + "(" + actual + "/" + expected + ")");
+        }
+    }
+
+    private static void bindCommittedFields() {
+        CHANGHONG_XIAN = TMMRoles.ROLES.get(CHANGHONG_XIAN_ID);
+        YaqiRoles.YAQI = TMMRoles.ROLES.get(YaqiRoles.YAQI_ID);
+        TaiyuanRoles.TAIYUAN = TMMRoles.ROLES.get(TaiyuanRoles.TAIYUAN_ID);
+        YouhunRoles.YOUHUN = TMMRoles.ROLES.get(YouhunRoles.YOUHUN_ID);
+        HuangRoles.HUANG = TMMRoles.ROLES.get(HuangRoles.HUANG_ID);
+        HuangRoles.THRALL = TMMRoles.ROLES.get(HuangRoles.THRALL_ID);
+        GaoxiaodiRoles.GAOXIAODI = TMMRoles.ROLES.get(GaoxiaodiRoles.GAOXIAODI_ID);
+        JiuhuRoles.JIUHU = TMMRoles.ROLES.get(JiuhuRoles.JIUHU_ID);
     }
 
     /** 角色 key（Core 侧身份）：xiaoyu:changhong_xian */
@@ -289,6 +373,7 @@ public final class AddonRoles {
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
                         .needPlayerCount(NEED_PLAYER_COUNT)
+                        .maxPlayerCount(-1)
                         .build())
                 // ---------- 兼容性：金币可见（⚠️ 不要加 specialMapRole，见类注释第 3 条） ----------
                 .compatibility(RoleCompatibilityProfile.builder()
@@ -382,7 +467,10 @@ public final class AddonRoles {
                         dev.doctor4t.wathe.util.ShopEntry.Type.WEAPON) {
                     @Override
                     public boolean onBuy(Player player) {
-                        return SREItemUtils.insertStackInFreeSlot(player, AddonItems.changhongBowPlus());
+                        ItemStack bow = player == null
+                                ? AddonItems.changhongBowPlus()
+                                : AddonItems.changhongBowPlus(player.registryAccess());
+                        return SREItemUtils.insertStackInFreeSlot(player, bow);
                     }
                 });
                 return entries;
@@ -441,6 +529,7 @@ public final class AddonRoles {
                     false,
                     false,
                     true));
+            EffectOwnershipApi.claim(player, MobEffects.JUMP, AddonRoundCleanup.OWNER_CHANGHONG_PASSIVE);
             PASSIVE_APPLIED.add(player.getUUID());
         }
 
@@ -523,6 +612,7 @@ public final class AddonRoles {
             }
             target.addEffect(new MobEffectInstance(MobEffects.GLOWING,
                     AddonSkills.GLOW_DURATION_TICKS, 0, false, false, true));
+            EffectOwnershipApi.claim(target, MobEffects.GLOWING, AddonRoundCleanup.OWNER_CHANGHONG_AURA);
             lit.add(target.getUUID());
             refreshed++;
         }
@@ -547,7 +637,8 @@ public final class AddonRoles {
         if (lit != null && !lit.isEmpty()) {
             for (ServerPlayer target : player.serverLevel().players()) {
                 if (lit.contains(target.getUUID())) {
-                    target.removeEffect(MobEffects.GLOWING);
+                    EffectOwnershipApi.releaseAndRemoveIfOwned(
+                            target, MobEffects.GLOWING, AddonRoundCleanup.OWNER_CHANGHONG_AURA);
                 }
             }
             changed = true;
@@ -637,7 +728,8 @@ public final class AddonRoles {
         boolean changed = false;
 
         if (PASSIVE_APPLIED.remove(player.getUUID())) {
-            player.removeEffect(MobEffects.JUMP);
+            EffectOwnershipApi.releaseAndRemoveIfOwned(
+                    player, MobEffects.JUMP, AddonRoundCleanup.OWNER_CHANGHONG_PASSIVE);
             changed = true;
         }
 
@@ -663,5 +755,11 @@ public final class AddonRoles {
         }
 
         return changed;
+    }
+
+    public static void clearAll() {
+        PASSIVE_APPLIED.clear();
+        AURA_LIT.clear();
+        CAST_AT.clear();
     }
 }

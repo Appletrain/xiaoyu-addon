@@ -1,7 +1,10 @@
 package net.xiaoyu.addon.role.action;
 
+import com.habitrain.core.api.MatchRestStateApi;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -15,6 +18,11 @@ import net.minecraft.world.phys.HitResult;
 import net.xiaoyu.addon.block.AddonBlocks;
 import net.xiaoyu.addon.block.JiuhuGomokuBlockEntity;
 
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.behavior.JiuhuLines;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 import net.xiaoyu.addon.role.state.JiuhuRoleData;
@@ -36,12 +44,16 @@ public final class JiuhuGomoku {
     /** 棋牌要到 3 级好感才解锁（小鱼 m03099）。 */
     public static final int REQUIRE_FAVORABILITY = 3;
 
+    /** 已放置棋盘的维度/坐标索引，便于断线或清场时即使酒狐离线也能拆除。 */
+    private static final Map<UUID, GlobalPos> ACTIVE_BOARDS = new ConcurrentHashMap<>();
+
     private JiuhuGomoku() {
     }
 
     /** G 技能入口：有棋盘就收回，没有就放置。 */
     public static boolean toggle(ServerPlayer fox) {
-        if (fox == null || fox.isSpectator()) {
+        if (fox == null || !GameUtils.isPlayerAliveAndSurvival(fox) || MatchRestStateApi.isResting(fox)
+                || !JiuhuRoles.isJiuhu(fox)) {
             return false;
         }
         JiuhuRoleData data = JiuhuRoles.data(fox);
@@ -99,7 +111,8 @@ public final class JiuhuGomoku {
                     secondsLeft(data.getBoardCooldownUntil() - now)).withStyle(ChatFormatting.GRAY), true);
             return false;
         }
-        if (!(fox.level() instanceof ServerLevel level)) {
+        if (!(fox.level() instanceof ServerLevel level) || !GameUtils.isGameRunning(level)
+                || AddonRoundCleanup.roundId(level) == null) {
             return false;
         }
 
@@ -127,10 +140,17 @@ public final class JiuhuGomoku {
             }
         }
 
-        level.setBlockAndUpdate(target, AddonBlocks.JIUHU_GOMOKU.defaultBlockState());
-        if (level.getBlockEntity(target) instanceof JiuhuGomokuBlockEntity board) {
-            board.start(fox.getUUID(), data.getMaster());
+        boolean placed = level.setBlockAndUpdate(target, AddonBlocks.JIUHU_GOMOKU.defaultBlockState());
+        if (!placed || !(level.getBlockEntity(target) instanceof JiuhuGomokuBlockEntity board)) {
+            if (placed) {
+                level.removeBlock(target, false);
+            }
+            fox.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.gomoku_blocked")
+                    .withStyle(ChatFormatting.GRAY), true);
+            return false;
         }
+        board.start(fox.getUUID(), data.getMaster());
+        ACTIVE_BOARDS.put(fox.getUUID(), GlobalPos.of(level.dimension(), target.immutable()));
         data.setBoard(level.dimension().location().toString(),
                 target.getX(), target.getY(), target.getZ());
         data.setBoardCooldownUntil(now + PLACE_COOLDOWN_TICKS);
@@ -139,10 +159,26 @@ public final class JiuhuGomoku {
         return true;
     }
 
-    /** 对局结束清扫：把某个酒狐的棋盘拆掉（不写冷却）。 */
+    /** 棋盘被销毁/收回时移除追踪表条目。 */
+    public static void untrackBoard(UUID foxId, ResourceKey<Level> dimension, BlockPos pos) {
+        if (foxId == null || dimension == null || pos == null) {
+            return;
+        }
+        ACTIVE_BOARDS.computeIfPresent(foxId, (id, existing) ->
+                existing.dimension().equals(dimension) && existing.pos().equals(pos) ? null : existing);
+    }
+
+    /** 对局结束/离席清扫：把某个酒狐的棋盘拆掉（不写冷却）。 */
     public static void clearBoard(ServerPlayer fox) {
         if (fox == null) {
             return;
+        }
+        GlobalPos tracked = ACTIVE_BOARDS.remove(fox.getUUID());
+        if (tracked != null && fox.getServer() != null) {
+            ServerLevel trackedLevel = fox.getServer().getLevel(tracked.dimension());
+            if (trackedLevel != null && trackedLevel.getBlockEntity(tracked.pos()) instanceof JiuhuGomokuBlockEntity board) {
+                board.abort();
+            }
         }
         JiuhuRoleData data = JiuhuRoles.data(fox);
         if (data == null || !data.isBoardPlaced()) {
@@ -159,21 +195,34 @@ public final class JiuhuGomoku {
         data.sync();
     }
 
-    /** 回合结束：所有在线酒狐的棋盘都拆掉。 */
+    /** 回合结束：清除追踪表中的全部棋盘（含离线酒狐）与所有在线酒狐棋盘。 */
     public static void clearAll(MinecraftServer server) {
         if (server == null) {
             return;
         }
+        for (Map.Entry<UUID, GlobalPos> entry : java.util.List.copyOf(ACTIVE_BOARDS.entrySet())) {
+            ACTIVE_BOARDS.remove(entry.getKey());
+            GlobalPos gp = entry.getValue();
+            ServerLevel level = server.getLevel(gp.dimension());
+            if (level != null && level.getBlockEntity(gp.pos()) instanceof JiuhuGomokuBlockEntity board) {
+                board.abort();
+            }
+        }
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             clearBoard(player);
         }
+        ACTIVE_BOARDS.clear();
     }
 
     private static ServerLevel resolve(MinecraftServer server, String dimensionId) {
         if (server == null || dimensionId == null || dimensionId.isEmpty()) {
             return null;
         }
-        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dimensionId));
+        ResourceLocation parsed = ResourceLocation.tryParse(dimensionId);
+        if (parsed == null) {
+            return null;
+        }
+        ResourceKey<Level> key = ResourceKey.create(Registries.DIMENSION, parsed);
         return server.getLevel(key);
     }
 

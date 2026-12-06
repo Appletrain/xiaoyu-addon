@@ -106,6 +106,9 @@ public class JiuhuFoxEntity extends PathfinderMob implements GeoAnimatable {
     /** 0 = 没用物品，1 = 主手用，2 = 副手用（渲染方每帧写入）。 */
     private int useHand;
 
+    /** 当前相机到该实体的距离平方（供远距动画采样节流使用，近距保持全帧率）。 */
+    private double cameraDistanceSqr;
+
     /**
      * 属性表：LivingEntity 的构造器会通过 {@code DefaultAttributeRegistry} 取这张表，
      * 没有注册过就会在 {@code AttributeMap} 里空指针（1.21.1 实测崩溃）。
@@ -148,6 +151,14 @@ public class JiuhuFoxEntity extends PathfinderMob implements GeoAnimatable {
 
     public void setUseHand(int useHand) {
         this.useHand = useHand;
+    }
+
+    public double getCameraDistanceSqr() {
+        return cameraDistanceSqr;
+    }
+
+    public void setCameraDistanceSqr(double cameraDistanceSqr) {
+        this.cameraDistanceSqr = cameraDistanceSqr;
     }
 
     /** 主控制器：顺序与车万女仆 `AnimationRegister` 一致（先匹配先赢）。 */

@@ -66,14 +66,12 @@ public final class TaiyuanRoles {
         return RoleKey.of(TAIYUAN_ID);
     }
 
-    /** 由 {@link AddonRoles#registerViaHabitrain} 调用。 */
+    /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
     public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole registered = registrar.add(definition());
-        TAIYUAN = registered;
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 太渊上卿注册完成（habitrain v2 托管）: {} "
-                + "（杀手阵营 / 标记3 / 附身 / 里世界 / 游魂 / 夺舍 / 能量大招）",
-                registered == null ? TAIYUAN_ID : registered.identifier());
-        return registered;
+        SRERole staged = registrar.add(definition());
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 太渊上卿声明已提交（待 Core 事务提交）: {}",
+                staged == null ? TAIYUAN_ID : staged.identifier());
+        return staged;
     }
 
     public static RoleDefinition definition() {
@@ -96,6 +94,8 @@ public final class TaiyuanRoles {
                 .spawn(RoleSpawnProfile.builder()
                         .defaultMax(1)
                         .enableChance(SPAWN_CHANCE_PER_TEN_THOUSAND)
+                        .needPlayerCount(-1)
+                        .maxPlayerCount(-1)
                         .build())
                 // ---------- 兼容性 ----------
                 .compatibility(RoleCompatibilityProfile.builder()

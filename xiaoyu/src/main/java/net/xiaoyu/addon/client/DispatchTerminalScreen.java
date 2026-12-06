@@ -21,6 +21,7 @@ import org.agmas.harpymodloader.modifiers.SREModifier;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 调度终端界面：左边是「角色 + 修饰符」列表（可搜索），右边是选中项的四项刷新参数与启用开关，
@@ -55,17 +56,17 @@ public class DispatchTerminalScreen extends Screen {
         int max;
         int min;
         int maxPlayer;
-        boolean enabled;
+        final boolean enabled;
         final int defChance;
         final int defMax;
         final int defMin;
+        final int defMaxPlayer;
         final boolean egg;
         final boolean editable;
         private final int origChance;
         private final int origMax;
         private final int origMin;
         private final int origMaxPlayer;
-        private final boolean origEnabled;
         private Component cachedName;
 
         Row(JsonObject json, boolean modifier) {
@@ -82,10 +83,10 @@ public class DispatchTerminalScreen extends Screen {
             this.origMax = this.max;
             this.origMin = this.min;
             this.origMaxPlayer = this.maxPlayer;
-            this.origEnabled = this.enabled;
             this.defChance = json.get("defChance").getAsInt();
             this.defMax = json.get("defMax").getAsInt();
             this.defMin = json.get("defMin").getAsInt();
+            this.defMaxPlayer = json.has("defMaxPlayer") ? json.get("defMaxPlayer").getAsInt() : -1;
             this.egg = json.has("egg") && json.get("egg").getAsBoolean();
             this.editable = json.get("editable").getAsBoolean();
         }
@@ -114,7 +115,7 @@ public class DispatchTerminalScreen extends Screen {
             this.chance = this.defChance;
             this.max = this.defMax;
             this.min = this.defMin;
-            this.enabled = true;
+            this.maxPlayer = this.defMaxPlayer;
         }
     }
 
@@ -140,7 +141,9 @@ public class DispatchTerminalScreen extends Screen {
     private int origEggMin;
     private int origEggChance;
     private int statusTicks;
-    /** 状态行显示的翻译键（成功 / 数字不合法两种，2026-10-29 加手输后需要区分）。 */
+    private int replyTicks;
+    private String session;
+    private long revision;
     private String statusKey = "xiaoyu.dispatch.saved";
 
     /**
@@ -152,6 +155,148 @@ public class DispatchTerminalScreen extends Screen {
     private final List<EditBox> fieldBoxes = new ArrayList<>();
 
     // 布局（init 里按窗口尺寸算一次，render/点击都用同一套，避免各行算各的）
+    static final class Layout {
+        final int listW;
+        final int panelX;
+        final int panelW;
+        final int ctrlX;
+        final int rowsTop;
+        final int rowsBottom;
+        final int bottomY;
+        final int hintY;
+        final int eggX;
+        final int eggY;
+        final int eggW;
+        final int eggH;
+        final boolean compactEgg;
+        final int eggBtnMinMinusX;
+        final int eggBtnMinMinusY;
+        final int eggBtnMinMinusW;
+        final int eggBtnMinPlusX;
+        final int eggBtnMinPlusY;
+        final int eggBtnMinPlusW;
+        final int eggBtnChanceMinusX;
+        final int eggBtnChanceMinusY;
+        final int eggBtnChanceMinusW;
+        final int eggBtnChancePlusX;
+        final int eggBtnChancePlusY;
+        final int eggBtnChancePlusW;
+        final int compactTextMaxW;
+
+        private Layout(
+                int listW,
+                int panelX,
+                int panelW,
+                int ctrlX,
+                int rowsTop,
+                int rowsBottom,
+                int bottomY,
+                int hintY,
+                int eggX,
+                int eggY,
+                int eggW,
+                int eggH,
+                boolean compactEgg,
+                int eggBtnMinMinusX,
+                int eggBtnMinMinusY,
+                int eggBtnMinMinusW,
+                int eggBtnMinPlusX,
+                int eggBtnMinPlusY,
+                int eggBtnMinPlusW,
+                int eggBtnChanceMinusX,
+                int eggBtnChanceMinusY,
+                int eggBtnChanceMinusW,
+                int eggBtnChancePlusX,
+                int eggBtnChancePlusY,
+                int eggBtnChancePlusW,
+                int compactTextMaxW) {
+            this.listW = listW;
+            this.panelX = panelX;
+            this.panelW = panelW;
+            this.ctrlX = ctrlX;
+            this.rowsTop = rowsTop;
+            this.rowsBottom = rowsBottom;
+            this.bottomY = bottomY;
+            this.hintY = hintY;
+            this.eggX = eggX;
+            this.eggY = eggY;
+            this.eggW = eggW;
+            this.eggH = eggH;
+            this.compactEgg = compactEgg;
+            this.eggBtnMinMinusX = eggBtnMinMinusX;
+            this.eggBtnMinMinusY = eggBtnMinMinusY;
+            this.eggBtnMinMinusW = eggBtnMinMinusW;
+            this.eggBtnMinPlusX = eggBtnMinPlusX;
+            this.eggBtnMinPlusY = eggBtnMinPlusY;
+            this.eggBtnMinPlusW = eggBtnMinPlusW;
+            this.eggBtnChanceMinusX = eggBtnChanceMinusX;
+            this.eggBtnChanceMinusY = eggBtnChanceMinusY;
+            this.eggBtnChanceMinusW = eggBtnChanceMinusW;
+            this.eggBtnChancePlusX = eggBtnChancePlusX;
+            this.eggBtnChancePlusY = eggBtnChancePlusY;
+            this.eggBtnChancePlusW = eggBtnChancePlusW;
+            this.compactTextMaxW = compactTextMaxW;
+        }
+
+        static Layout compute(int width, int height) {
+            int listW = Math.max(110, Math.min(190, (int) (width * 0.34)));
+            int panelX = PAD + listW + 10;
+            int panelW = Math.max(150, width - panelX - PAD);
+            // 输入框贴在右侧，由 panelW 反推 —— 否则窄窗口下 ctrlX 会退到 panelX，把左侧标签盖住
+            int ctrlX = panelX + Math.max(118, panelW - 106);
+            int rowsTop = LIST_TOP + 30;
+            int rowsBottom = rowsTop + 3 * FIELD_STEP + 12;
+            int bottomY = height - 24;
+            int hintY = bottomY - 12;
+
+            int fullEggH = 66;
+            int fullEggW = Math.min(220, panelW);
+            int fullEggY = hintY - 6 - fullEggH;
+            boolean compactEgg = fullEggY < rowsBottom + 24;
+
+            if (compactEgg) {
+                int eggX = panelX;
+                int eggW = panelW;
+                int eggH = 22;
+                int eggY = hintY - 4 - eggH;
+                int btnY = eggY + 3;
+                int minMinusX = eggX + eggW - 94;
+                int minPlusX = eggX + eggW - 74;
+                int chanceMinusX = eggX + eggW - 52;
+                int chancePlusX = eggX + eggW - 26;
+                int compactTextMaxW = Math.max(0, minMinusX - (eggX + 4) - 4);
+                return new Layout(
+                        listW, panelX, panelW, ctrlX, rowsTop, rowsBottom, bottomY, hintY,
+                        eggX, eggY, eggW, eggH, true,
+                        minMinusX, btnY, 18,
+                        minPlusX, btnY, 18,
+                        chanceMinusX, btnY, 24,
+                        chancePlusX, btnY, 24,
+                        compactTextMaxW);
+            }
+
+            int eggW = fullEggW;
+            int eggH = fullEggH;
+            int eggX = panelX + panelW - eggW;
+            int eggY = fullEggY;
+            int minMinusX = eggX + eggW - 48;
+            int minMinusY = eggY + 26;
+            int minPlusX = eggX + eggW - 26;
+            int chanceMinusX = eggX + eggW - 58;
+            int chanceMinusY = eggY + 44;
+            int chancePlusX = eggX + eggW - 30;
+            return new Layout(
+                    listW, panelX, panelW, ctrlX, rowsTop, rowsBottom, bottomY, hintY,
+                    eggX, eggY, eggW, eggH, false,
+                    minMinusX, minMinusY, 20,
+                    minPlusX, minMinusY, 20,
+                    chanceMinusX, chanceMinusY, 26,
+                    chancePlusX, chanceMinusY, 26,
+                    0);
+        }
+    }
+
+    private Layout layout;
     private int listW;
     private int panelX;
     private int panelW;
@@ -172,7 +317,10 @@ public class DispatchTerminalScreen extends Screen {
     public void updateFrom(String snapshotJson) {
         String keepId = selected == null ? null : selected.id;
         boolean keepModifier = selected != null && selected.modifier;
+        selected = null;
         parse(snapshotJson);
+        replyTicks = 0;
+        statusTicks = 100;
         refilter();
         if (keepId != null) {
             for (Item item : visible) {
@@ -187,8 +335,15 @@ public class DispatchTerminalScreen extends Screen {
     private void parse(String snapshotJson) {
         roles.clear();
         modifiers.clear();
+        session = null;
+        revision = 0L;
         try {
             JsonObject root = JsonParser.parseString(snapshotJson).getAsJsonObject();
+            session = root.has("session") ? root.get("session").getAsString() : null;
+            revision = root.has("revision") ? root.get("revision").getAsLong() : 0L;
+            if (root.has("status")) {
+                statusKey = root.get("status").getAsString();
+            }
             this.eggMin = root.has("eggMin") ? root.get("eggMin").getAsInt() : 12;
             this.eggChance = root.has("eggChance") ? root.get("eggChance").getAsInt() : 15;
             this.origEggMin = this.eggMin;
@@ -253,25 +408,20 @@ public class DispatchTerminalScreen extends Screen {
 
     @Override
     protected void init() {
+        fieldBoxes.clear();
         // ---------- 布局 ----------
-        listW = Math.max(110, Math.min(190, (int) (this.width * 0.34)));
-        panelX = PAD + listW + 10;
-        panelW = Math.max(150, this.width - panelX - PAD);
-        // 输入框贴在右侧，由 panelW 反推 —— 否则窄窗口下 ctrlX 会退到 panelX，把左侧标签盖住
-        ctrlX = panelX + Math.max(118, panelW - 106);
-        rowsTop = LIST_TOP + 30;
-
-        int bottomY = this.height - 24;
-        int rowsBottom = rowsTop + 4 * FIELD_STEP;
-        eggW = Math.min(196, Math.max(120, panelW - 70));
-        eggH = 56;
-        eggX = this.width - PAD - eggW;
-        eggY = bottomY - 6 - eggH;
-        compactEgg = eggY < rowsBottom + 6;
-        if (compactEgg) {
-            eggH = 22;
-            eggY = bottomY - 6 - eggH;
-        }
+        layout = Layout.compute(this.width, this.height);
+        listW = layout.listW;
+        panelX = layout.panelX;
+        panelW = layout.panelW;
+        ctrlX = layout.ctrlX;
+        rowsTop = layout.rowsTop;
+        eggX = layout.eggX;
+        eggY = layout.eggY;
+        eggW = layout.eggW;
+        eggH = layout.eggH;
+        compactEgg = layout.compactEgg;
+        int bottomY = layout.bottomY;
 
         // ---------- 搜索框 ----------
         searchBox = new EditBox(this.font, PAD, LIST_TOP - 20, listW, 16,
@@ -300,23 +450,14 @@ public class DispatchTerminalScreen extends Screen {
         refreshFieldBoxes();
 
         // ---------- 彩蛋局门（右下角，所有 ★ 角色共用，所以不放进每个角色的详情里）----------
-        if (compactEgg) {
-            addRenderableWidget(button("-1", eggX + eggW - 96, eggY + 3, 18, () -> eggMin = Math.max(1, eggMin - 1)));
-            addRenderableWidget(button("+1", eggX + eggW - 76, eggY + 3, 18, () -> eggMin = Math.min(64, eggMin + 1)));
-            addRenderableWidget(button("-5%", eggX + eggW - 54, eggY + 3, 24,
-                    () -> eggChance = Math.max(0, eggChance - 5)));
-            addRenderableWidget(button("+5%", eggX + eggW - 28, eggY + 3, 24,
-                    () -> eggChance = Math.min(100, eggChance + 5)));
-        } else {
-            addRenderableWidget(button("-1", eggX + eggW - 48, eggY + 18, 20,
-                    () -> eggMin = Math.max(1, eggMin - 1)));
-            addRenderableWidget(button("+1", eggX + eggW - 26, eggY + 18, 20,
-                    () -> eggMin = Math.min(64, eggMin + 1)));
-            addRenderableWidget(button("-5%", eggX + eggW - 58, eggY + 34, 26,
-                    () -> eggChance = Math.max(0, eggChance - 5)));
-            addRenderableWidget(button("+5%", eggX + eggW - 30, eggY + 34, 26,
-                    () -> eggChance = Math.min(100, eggChance + 5)));
-        }
+        addRenderableWidget(button("-1", layout.eggBtnMinMinusX, layout.eggBtnMinMinusY,
+                layout.eggBtnMinMinusW, () -> eggMin = Math.max(1, eggMin - 1)));
+        addRenderableWidget(button("+1", layout.eggBtnMinPlusX, layout.eggBtnMinPlusY,
+                layout.eggBtnMinPlusW, () -> eggMin = Math.min(64, eggMin + 1)));
+        addRenderableWidget(button("-5%", layout.eggBtnChanceMinusX, layout.eggBtnChanceMinusY,
+                layout.eggBtnChanceMinusW, () -> eggChance = Math.max(0, eggChance - 5)));
+        addRenderableWidget(button("+5%", layout.eggBtnChancePlusX, layout.eggBtnChancePlusY,
+                layout.eggBtnChancePlusW, () -> eggChance = Math.min(100, eggChance + 5)));
 
         // ---------- 底部 ----------
         addRenderableWidget(button(Component.translatable("xiaoyu.dispatch.save").getString(),
@@ -330,7 +471,11 @@ public class DispatchTerminalScreen extends Screen {
     }
 
     private Button button(String label, int x, int y, int w, Runnable action) {
-        return Button.builder(Component.literal(label), b -> action.run()).bounds(x, y, w, 16).build();
+        return Button.builder(Component.literal(label), b -> {
+            if (replyTicks == 0) {
+                action.run();
+            }
+        }).bounds(x, y, w, 16).build();
     }
 
     /**
@@ -354,29 +499,11 @@ public class DispatchTerminalScreen extends Screen {
             statusTicks = 100;
             return;
         }
-        int before;
         switch (index) {
-            case 0 -> {
-                before = selected.chance;
-                selected.chance = Math.max(-1, Math.min(10000, value));
-            }
-            case 1 -> {
-                before = selected.max;
-                selected.max = Math.max(-1, Math.min(64, value));
-            }
-            case 2 -> {
-                before = selected.min;
-                selected.min = Math.max(-1, Math.min(100, value));
-            }
-            default -> {
-                before = selected.maxPlayer;
-                selected.maxPlayer = Math.max(-1, Math.min(100, value));
-            }
-        }
-        if (before != fieldValue(index)) {
-            statusKey = "xiaoyu.dispatch.applied";
-        } else {
-            statusKey = "xiaoyu.dispatch.saved";
+            case 0 -> selected.chance = Math.max(-1, Math.min(10000, value));
+            case 1 -> selected.max = Math.max(-1, Math.min(64, value));
+            case 2 -> selected.min = Math.max(-1, Math.min(100, value));
+            default -> selected.maxPlayer = Math.max(-1, Math.min(100, value));
         }
         save();
         refreshFieldBoxes();
@@ -440,10 +567,19 @@ public class DispatchTerminalScreen extends Screen {
     private void resetSelected() {
         if (selected != null && selected.editable) {
             selected.reset();
+            for (EditBox box : fieldBoxes) {
+                box.setFocused(false);
+            }
+            refreshFieldBoxes();
         }
     }
 
     private void save() {
+        statusTicks = 100;
+        if (session == null || !ClientPlayNetworking.canSend(DispatchApplyC2S.ID)) {
+            statusKey = "xiaoyu.dispatch.expired";
+            return;
+        }
         JsonObject root = new JsonObject();
         if (eggMin != origEggMin) {
             root.addProperty("eggMin", eggMin);
@@ -451,30 +587,47 @@ public class DispatchTerminalScreen extends Screen {
         if (eggChance != origEggChance) {
             root.addProperty("eggChance", eggChance);
         }
-        root.add("roles", changedRows(roles));
-        root.add("modifiers", changedRows(modifiers));
-        ClientPlayNetworking.send(new DispatchApplyC2S(root.toString()));
-        statusTicks = 100;
+        JsonArray roleChanges = changedRows(roles);
+        JsonArray modifierChanges = changedRows(modifiers);
+        if (root.size() == 0 && roleChanges.isEmpty() && modifierChanges.isEmpty()) {
+            statusKey = "xiaoyu.dispatch.no_changes";
+            return;
+        }
+        root.addProperty("session", session);
+        if (revision > 0L) {
+            root.addProperty("revision", revision);
+        }
+        root.add("roles", roleChanges);
+        root.add("modifiers", modifierChanges);
+        String json = root.toString();
+        if (json.getBytes(StandardCharsets.UTF_8).length > DispatchApplyC2S.MAX_BYTES) {
+            statusKey = "xiaoyu.dispatch.too_large";
+            return;
+        }
+        ClientPlayNetworking.send(new DispatchApplyC2S(json));
+        replyTicks = 60;
+        statusKey = "xiaoyu.dispatch.saved";
     }
 
     private JsonArray changedRows(List<Row> source) {
         JsonArray array = new JsonArray();
         for (Row row : source) {
-            if (!row.changed()) {
+            if (!row.editable || !row.changed()) {
                 continue;
             }
             JsonObject item = new JsonObject();
             item.addProperty("id", row.id);
-            // 只有四项刷新参数进包：启用/禁用归官方界面管（见 init() 里的说明），
-            // 这里带 enabled 位只会让服务端误以为要改名单。
-            if (row.editable) {
+            if (row.chance != row.origChance) {
                 item.addProperty("chance", row.chance);
+            }
+            if (row.max != row.origMax) {
                 item.addProperty("max", row.max);
+            }
+            if (row.min != row.origMin) {
                 item.addProperty("min", row.min);
+            }
+            if (row.maxPlayer != row.origMaxPlayer) {
                 item.addProperty("maxPlayer", row.maxPlayer);
-            } else {
-                // 只读条目（模组作者禁止改刷新参数）一个数字都不发 —— 发了服务端也会挡。
-                continue;
             }
             array.add(item);
         }
@@ -490,11 +643,24 @@ public class DispatchTerminalScreen extends Screen {
         renderDetail(graphics);
         renderEggGate(graphics);
 
-        graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.hint"),
-                panelX, this.height - 40, 0x808080, false);
+        Component hintText = Component.translatable("xiaoyu.dispatch.hint");
+        int hintY = layout.hintY;
         if (statusTicks > 0) {
-            graphics.drawString(this.font, Component.translatable(statusKey),
-                    panelX + 190, this.height - 40, 0x55FF55, false);
+            int color = ("xiaoyu.dispatch.applied".equals(statusKey) || "xiaoyu.dispatch.saved".equals(statusKey))
+                    ? 0x55FF55 : 0xFF6666;
+            Component statusText = Component.translatable(statusKey);
+            int hintW = this.font.width(hintText);
+            int statusW = this.font.width(statusText);
+            if (hintW + 12 + statusW <= layout.panelW) {
+                graphics.drawString(this.font, hintText, layout.panelX, hintY, 0x808080, false);
+                graphics.drawString(this.font, statusText, layout.panelX + layout.panelW - statusW, hintY, color, false);
+            } else {
+                String clippedStatus = this.font.plainSubstrByWidth(statusText.getString(), layout.panelW);
+                graphics.drawString(this.font, clippedStatus, layout.panelX, hintY, color, false);
+            }
+        } else {
+            String clippedHint = this.font.plainSubstrByWidth(hintText.getString(), layout.panelW);
+            graphics.drawString(this.font, clippedHint, layout.panelX, hintY, 0x808080, false);
         }
     }
 
@@ -548,48 +714,65 @@ public class DispatchTerminalScreen extends Screen {
         if (selected == null) {
             return;
         }
-        graphics.drawString(this.font, selected.displayName(), panelX, LIST_TOP, nameColor(selected), false);
-        graphics.drawString(this.font, selected.id + (selected.egg ? " ★" : ""), panelX, LIST_TOP + 11,
-                0x808080, false);
-        graphics.drawString(this.font,
-                Component.translatable(selected.enabled ? "xiaoyu.dispatch.state_enabled"
-                        : "xiaoyu.dispatch.state_disabled"),
-                panelX + panelW - 150, LIST_TOP + 2,
+        Component stateText = Component.translatable(selected.enabled
+                ? "xiaoyu.dispatch.state_enabled"
+                : "xiaoyu.dispatch.state_disabled");
+        int stateW = this.font.width(stateText);
+        int stateX = Math.max(layout.panelX + 80, layout.panelX + layout.panelW - stateW);
+        int nameMaxW = Math.max(20, stateX - layout.panelX - 6);
+        String clippedName = this.font.plainSubstrByWidth(selected.displayName().getString(), nameMaxW);
+        graphics.drawString(this.font, clippedName, layout.panelX, LIST_TOP, nameColor(selected), false);
+        String subId = this.font.plainSubstrByWidth(selected.id + (selected.egg ? " ★" : ""), layout.panelW);
+        graphics.drawString(this.font, subId, layout.panelX, LIST_TOP + 11, 0x808080, false);
+        graphics.drawString(this.font, stateText, stateX, LIST_TOP + 2,
                 selected.enabled ? 0x55FF55 : 0xFF5555, false);
 
         // 标签 + 现值：输入框在右边，左边永远能看到「原来是多少」，
         // 概率照旧显示成 `3000 / 10000` 的形状（-1 显示成「默认」）。
+        int valueMaxW = Math.max(20, layout.ctrlX - (layout.panelX + 76) - 4);
         for (int i = 0; i < 4; i++) {
-            int rowY = rowsTop + i * FIELD_STEP + 5;
-            graphics.drawString(this.font, Component.translatable(fieldLabelKey(i)), panelX, rowY, 0xFFFFFF, false);
-            graphics.drawString(this.font, fieldValueText(i), panelX + 76, rowY, 0xA0A0A0, false);
+            int rowY = layout.rowsTop + i * FIELD_STEP + 5;
+            graphics.drawString(this.font, Component.translatable(fieldLabelKey(i)), layout.panelX, rowY, 0xFFFFFF, false);
+            String valueStr = this.font.plainSubstrByWidth(fieldValueText(i).getString(), valueMaxW);
+            graphics.drawString(this.font, valueStr, layout.panelX + 76, rowY, 0xA0A0A0, false);
         }
 
+        int noteY = layout.rowsBottom + 4;
         if (!selected.editable) {
-            graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.readonly"),
-                    panelX, rowsTop + FIELD_STEP * 4 + 2, 0xFF5555, false);
+            String readonlyStr = this.font.plainSubstrByWidth(
+                    Component.translatable("xiaoyu.dispatch.readonly").getString(), layout.panelW);
+            graphics.drawString(this.font, readonlyStr, layout.panelX, noteY, 0xFF5555, false);
+            noteY += 11;
         }
         if (!selected.enabled) {
-            graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.disabled_note"),
-                    panelX, rowsTop + FIELD_STEP * 4 + (selected.editable ? 12 : 14), 0xFF8855, false);
+            String disabledStr = this.font.plainSubstrByWidth(
+                    Component.translatable("xiaoyu.dispatch.disabled_note").getString(), layout.panelW);
+            graphics.drawString(this.font, disabledStr, layout.panelX, noteY, 0xFF8855, false);
         }
     }
 
     private void renderEggGate(GuiGraphics graphics) {
-        graphics.fill(eggX, eggY, eggX + eggW, eggY + eggH, 0x60000000);
-        if (compactEgg) {
-            graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.egg_gate_compact", eggMin, eggChance),
-                    eggX + 4, eggY + 7, 0xFFD37A, false);
+        graphics.fill(layout.eggX, layout.eggY, layout.eggX + layout.eggW, layout.eggY + layout.eggH, 0x60000000);
+        if (layout.compactEgg) {
+            String compactStr = this.font.plainSubstrByWidth(
+                    Component.translatable("xiaoyu.dispatch.egg_gate_compact", eggChance, eggMin).getString(),
+                    layout.compactTextMaxW);
+            graphics.drawString(this.font, compactStr,
+                    layout.eggX + 4, layout.eggY + 7, 0xFFD37A, false);
             return;
         }
         graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.egg_gate"),
-                eggX + 4, eggY + 4, 0xFFD37A, false);
+                layout.eggX + 4, layout.eggY + 4, 0xFFD37A, false);
         graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.egg_hint"),
-                eggX + 4, eggY + 15, 0xC8A25A, false);
-        graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.egg_min", eggMin),
-                eggX + 4, eggY + 22, 0xFFFFFF, false);
-        graphics.drawString(this.font, Component.translatable("xiaoyu.dispatch.egg_chance", eggChance),
-                eggX + 4, eggY + 38, 0xFFFFFF, false);
+                layout.eggX + 4, layout.eggY + 15, 0xC8A25A, false);
+        int minMaxW = Math.max(20, layout.eggBtnMinMinusX - (layout.eggX + 4) - 4);
+        String minStr = this.font.plainSubstrByWidth(
+                Component.translatable("xiaoyu.dispatch.egg_min", eggMin).getString(), minMaxW);
+        graphics.drawString(this.font, minStr, layout.eggX + 4, layout.eggY + 30, 0xFFFFFF, false);
+        int chanceMaxW = Math.max(20, layout.eggBtnChanceMinusX - (layout.eggX + 4) - 4);
+        String chanceStr = this.font.plainSubstrByWidth(
+                Component.translatable("xiaoyu.dispatch.egg_chance", eggChance).getString(), chanceMaxW);
+        graphics.drawString(this.font, chanceStr, layout.eggX + 4, layout.eggY + 48, 0xFFFFFF, false);
     }
 
     @Override
@@ -609,6 +792,10 @@ public class DispatchTerminalScreen extends Screen {
 
     @Override
     public void tick() {
+        if (replyTicks > 0 && --replyTicks == 0) {
+            statusKey = "xiaoyu.dispatch.no_reply";
+            statusTicks = 100;
+        }
         super.tick();
         if (statusTicks > 0) {
             statusTicks--;

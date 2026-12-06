@@ -1,24 +1,26 @@
 package net.xiaoyu.addon.mixin.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.KeyMapping;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
 /**
- * 访问器 Mixin：读出 {@link KeyMapping} 当前绑定的按键。
+ * 访问器 Mixin：暴露原版 {@link KeyMapping#clickCount}。
  *
- * <p>为什么需要：1.21.1 的 {@code KeyMapping} 只有 {@code getDefaultKey()}，
- * 没有 {@code getKey()}——但玩家可以在「控制」里改键，我们要按**当前**绑定轮询 GLFW
- * （见 {@code TaiyuanControlKeys} 类注释：原版一个键只能挂一个 KeyMapping，
- * 我们的 mapping 永远收不到 click，只能自己读键状态）。
- *
- * <p>只为读一个字段，不改任何行为，所以用 {@code @Accessor} 而不是 {@code @Inject}。
+ * <p>为什么需要：太渊上卿在「里世界」状态挂有源 Mod 的 {@code SKILL_BANED}，
+ * 源 Mod 的 {@code MobEffectKeyMixin} 会在 {@code KeyMapping#consumeClick()} 返回时将其强制改为
+ * {@code false}，但原版按键点击仍会正常累加 {@code clickCount}。
+ * 借助本访问器，{@link net.xiaoyu.addon.client.TaiyuanControlKeys} 可在
+ * {@code START_CLIENT_TICK} 抢先读取并清零 {@code NoellesrolesClient.abilityBind} 的点击计数，
+ * 既避免附身期间被 {@code NoellesrolesClient} 抢先吞键，也让里世界期间按 G 提前退出不被
+ * {@code SKILL_BANED} 误挡。
  */
 @Mixin(KeyMapping.class)
 public interface KeyMappingAccessor {
 
-    /** 当前绑定的按键（改键后随之变化，不是默认键）。 */
-    @Accessor("key")
-    InputConstants.Key xiaoyu$key();
+    @Accessor("clickCount")
+    int xiaoyu$getClickCount();
+
+    @Accessor("clickCount")
+    void xiaoyu$setClickCount(int count);
 }

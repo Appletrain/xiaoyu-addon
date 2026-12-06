@@ -16,6 +16,7 @@ import org.jetbrains.annotations.NotNull;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.xiaoyu.addon.role.behavior.Traitors;
 import net.xiaoyu.addon.role.catalog.YaqiRoles;
 import net.xiaoyu.addon.role.state.YaqiRoleData;
 /**
@@ -171,8 +172,7 @@ public final class YaqiShop {
      * 不去猜 killer / neutral 的组合。
      */
     private static boolean isInnocent(SREGameWorldComponent game, ServerPlayer target) {
-        var role = game.getRole(target);
-        return role != null && role.isInnocent();
+        return game.isInnocent(target) && !Traitors.isTraitor(target);
     }
 
     /** 便于调试：当前玩家金币是否够买领域。 */

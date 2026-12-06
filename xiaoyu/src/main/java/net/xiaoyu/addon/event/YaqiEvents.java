@@ -1,16 +1,25 @@
 package net.xiaoyu.addon.event;
 
+import com.habitrain.core.api.EffectOwnershipApi;
+import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.network.YaqiAnimalSyncPayload;
+import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.state.AnimalForm;
 import net.xiaoyu.addon.role.state.YaqiAnimalState;
 import net.xiaoyu.addon.role.state.YaqiRoleData;
@@ -108,6 +117,37 @@ public final class YaqiEvents {
                     context.server().execute(() -> handleTransformRequest(sender, payload.target()));
                 });
 
+        // ---------- 受害者死亡 / 退服 → 立即解除动物形态；重连上线 → 补同步活跃动物形态 ----------
+        OnPlayerDeath.EVENT.register((victim, deathReason) -> {
+            if (victim instanceof ServerPlayer sp && YaqiAnimalState.clear(sp.getUUID())) {
+                clearAnimalBans(sp.getServer(), sp);
+            }
+        });
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer sp = handler.getPlayer();
+            if (YaqiAnimalState.clear(sp.getUUID())) {
+                clearAnimalBans(server, sp);
+            }
+        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+            ServerPlayer joiner = handler.getPlayer();
+            if (!YaqiAnimalState.isAnimal(joiner.getUUID())) {
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, AddonRoundCleanup.OWNER_YAQI_BAN);
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+            }
+            syncActiveAnimalsTo(joiner);
+        });
+        ServerEntityWorldChangeEvents.AFTER_PLAYER_CHANGE_WORLD.register((player, origin, destination) -> {
+            if (YaqiAnimalState.clear(player.getUUID())) {
+                clearAnimalBans(player.getServer(), player);
+            }
+            syncActiveAnimalsTo(player);
+        });
+
         XiaoyuAddon.LOGGER.info("[xiaoyu] 妖姬事件已注册（黑雾 3 格免死 / 点头像变形 / 动物形态可被击杀）");
     }
 
@@ -168,12 +208,13 @@ public final class YaqiEvents {
      * <p>客户端说的任何东西都不被信任：这里重新验证身份、对局、目标、冷却。
      */
     private static void handleTransformRequest(ServerPlayer sender, UUID targetId) {
-        if (sender == null || targetId == null) {
+        if (sender == null || targetId == null || AddonRoundCleanup.roundId(sender.serverLevel()) == null) {
             return;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(sender.level());
-        if (game == null || !game.isRunning() || !YaqiRoles.isYaqi(game, sender)) {
-            return;   // 不是妖姬 / 对局未进行：静默忽略
+        if (game == null || !game.isRunning() || !YaqiRoles.isYaqi(game, sender)
+                || !GameUtils.isPlayerAliveAndSurvival(sender) || MatchRestStateApi.isResting(sender)) {
+            return;   // 不是存活非休息区妖姬 / 对局未进行：静默忽略
         }
         YaqiRoleData data = YaqiRoles.data(sender);
         if (data == null) {
@@ -187,7 +228,7 @@ public final class YaqiEvents {
         }
 
         ServerPlayer target = sender.server.getPlayerList().getPlayer(targetId);
-        if (target == null || target == sender) {
+        if (target == null || target == sender || target.level() != sender.level()) {
             return;
         }
         if (!YaqiAnimalState.isEligibleTarget(target)) {
@@ -233,28 +274,55 @@ public final class YaqiEvents {
         int ticks = YaqiRoleData.ANIMAL_DURATION_TICKS + 20;
         target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, ticks, 0, false, false, true));
+        EffectOwnershipApi.claim(
+                target, org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, AddonRoundCleanup.OWNER_YAQI_BAN);
         target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 org.agmas.noellesroles.init.ModEffects.SKILL_BANED, ticks, 0, false, false, true));
+        EffectOwnershipApi.claim(
+                target, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
         target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
                 org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, ticks, 0, false, false, true));
+        EffectOwnershipApi.claim(
+                target, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
     }
 
-    /** 撤掉动物形态的限制效果，并广播解除同步。 */
+    /** 仅释放并撤除本系统施加的动物形态限制效果，并广播解除同步。 */
     public static void clearAnimalBans(MinecraftServer server, ServerPlayer target) {
-        target.removeEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE);
-        target.removeEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED);
-        target.removeEffect(org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                target, org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, AddonRoundCleanup.OWNER_YAQI_BAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                target, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                target, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
         broadcastAnimalCleared(server, target.getUUID());
     }
 
-    /** 广播「某玩家变成了某种动物」。 */
+    /** 向刚进入或切回目标维度的玩家补发同维度的活跃动物形态。 */
+    private static void syncActiveAnimalsTo(ServerPlayer viewer) {
+        if (viewer == null || viewer.level() == null) {
+            return;
+        }
+        ResourceKey<Level> viewerDim = viewer.level().dimension();
+        for (UUID activeId : YaqiAnimalState.activeIds()) {
+            YaqiAnimalState.Entry entry = YaqiAnimalState.get(activeId);
+            if (entry != null && viewerDim.equals(entry.dimension())) {
+                ServerPlayNetworking.send(viewer, YaqiAnimalSyncPayload.of(activeId, entry.form()));
+            }
+        }
+    }
+
+    /** 广播「某玩家变成了某种动物」（仅推送给同维度在线玩家）。 */
     public static void broadcastAnimal(MinecraftServer server, UUID player, AnimalForm form) {
         if (server == null) {
             return;
         }
+        YaqiAnimalState.Entry entry = YaqiAnimalState.get(player);
+        ResourceKey<Level> targetDim = entry == null ? null : entry.dimension();
         YaqiAnimalSyncPayload payload = YaqiAnimalSyncPayload.of(player, form);
         for (ServerPlayer receiver : server.getPlayerList().getPlayers()) {
-            ServerPlayNetworking.send(receiver, payload);
+            if (targetDim == null || targetDim.equals(receiver.level().dimension())) {
+                ServerPlayNetworking.send(receiver, payload);
+            }
         }
     }
 
