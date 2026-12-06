@@ -22,9 +22,9 @@
 | 关键词 | 是什么 | 路径 | 可写 |
 |---|---|---|---|
 | **官方 / 上游 / 本体 / dlc** | StarRailExpress **4.3.0**（Fabric 1.21.1，Mojang mappings，含 `starrailexpress`/`noellesroles`/`stupid_express`/`harpymodloader`/`net.exmo`） | `E:\yuanma\StarRailExpress-master\` | ❌ **只读**，`src\**\*.java` 一个字节都不能动 |
-| **core / 核心 / api** | `habitrain_core` **2.0.39**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（2.0.26 为旧基线，仅留作回滚） | `E:\yuanma\habitrain_core-2.0.39.jar`、解包 `_core39\`、旧版 `_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
+| **core / 核心 / api** | `habitrain_core` **2.1.2**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（编译可用 2.1.0；2.0.39 / 2.0.26 仅留作回滚） | `E:\yuanma\xiaoyu\libs\habitrain_core-2.1.2.jar`、旧版 `_core39\`、`_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
 | **抽奖 / lottery / 补齐** | `habitrain_lottery` **1.1.58**（皮肤/邮件/资产/角色卡/每日任务，MIT） | `E:\yuanma\habitrain_lottery-1.1.58.jar` | ❌ 只有 jar |
-| **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，1.0.0，`depends: starrailexpress ~4.3.0 + habitrain_core >=2.0.39 + wathe + cloth-config`） | `E:\yuanma\xiaoyu\` | ✅ 唯一可改的工程 |
+| **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，**1.1.0**，`depends: starrailexpress >=5.0.0 + habitrain_core >=2.1.0 + wathe + cloth-config + geckolib`） | `E:\yuanma\xiaoyu\` | ✅ 唯一可改的工程 |
 | **接口文档 / SKILL** | 角色扩展 API v2 官方接入文档 + `SKILL.md` + 12 篇 references | `E:\yuanma\哈比列车角色接口v2接入包-2.0.25\...\using-habitrain-role-extension-api\` | ❌ 只读 |
 | **字节码事实** | 2.0.25 的 v2 API 字节码核对结论 | `E:\yuanma\habitrain-v2-api-facts.md` | 只读 |
 | **本工程现状** | 全量实现说明、踩坑、太渊设计 | `E:\yuanma\xiaoyu\README.md`（1806 行）、`docs\taiyuan-shangqing-design.md` | 只读，可追加 |
@@ -68,7 +68,7 @@ cd 'E:\yuanma\xiaoyu'
 **交付**：
 1. 产物 `build\libs\xiaoyu-1.0.0.jar` → 复制到 `xiaoyu\dist\`；
 2. 部署到整合包 `mods\`：**必须在游戏完全退出后复制**（运行中复制会得到损坏 zip，启动报 `ZipException: invalid LOC header`）；
-3. 整合包里 `habitrain_core >= 2.0.39` 必须同时在（`depends` 硬依赖，缺了拒载）。
+3. 整合包里 `star_rail_express >= 5.0.0` 与 `habitrain_core >= 2.1.0` 必须同时在（`depends` 硬依赖，缺了拒载）；`geckolib` 现在被打进 jar，整合包里的独立 geckolib 要删掉，否则同 id 重复。
 4. **远端服**（要上线到多人服时才做，流程见 `xiaoyu\README.md` §9）：服务器停 → `tools\sftp_put.ps1 -LocalFile build\libs\xiaoyu-1.0.0.jar -RemoteFile /mods/xiaoyu-1.0.0.jar -Backup -VerifyHash` → 让小鱼在面板点重启 → 从 `logs/latest.log` 确认四行 `Registered ADD role xiaoyu:*` 且无 `[xiaoyu]` 报错（有错就回滚 `.bak-*`）。
 
 **Java 进程清理**：`--no-daemon` 的一次性 Daemon 应在命令结束自动退出。收工前确认本次 build 的 java 子进程已退出；有遗留先 `.\gradlew.bat --status` 查，只有确认同版本同用户目录无其他构建任务时才 `--stop`。**禁止按 `java.exe` 名称批量结束进程**，不得关掉游戏/IDE。查不到归属就如实说明。
@@ -239,7 +239,7 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 
 1. 读本文件（已在上下文就跳过）。
 2. 认任务：角色相关 → 读 `SKILL.md` + 对应 references；实现细节 → 读 `xiaoyu\README.md` 对应小节（§0b 注册、§1 目录、§2 加角色、§4 技能、§6 坑）。
-3. 查环境：`JAVA_HOME` 是 21？`xiaoyu\libs\` 里依赖齐？（`star_rail_express-4.3.0`、`habitrain_core-2.0.39`（旧版 2.0.26 留作回滚）、`wathe-1.3.2`、`ratatouille-1.4.3-1.21.1`、`sre-lib-1.0.3`、`voicechat-api-2.6.0`）
+3. 查环境：`JAVA_HOME` 是 21？`xiaoyu\libs\` 里依赖齐？（`star_rail_express-5.0.0`、`habitrain_core-2.1.2`（2.1.0 亦可；2.0.39/2.0.26 留作回滚）、`geckolib-fabric-1.21.1-4.9.2`、`wathe-1.3.2`、`ratatouille-1.4.3-1.21.1`、`sre-lib-1.0.3`、`voicechat-api-2.6.0`）
 4. 动手前说清楚要改哪些文件、为什么；大改等确认。**任务沾到死亡就先答 §4.4 那四个问题**，答不上来就别写代码。
 5. 收尾：`build --no-daemon` + verify 全绿 → 复制 `dist\` → 需要时部署（游戏已退出）→ 清进程 → 如实报告「做过什么 / 验证到哪一层 / 没做什么」。
 

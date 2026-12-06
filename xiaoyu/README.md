@@ -4038,3 +4038,14 @@ public static boolean isBanned(Entity entity) {
 
 **教训**：以后给本工程加「只在某个特殊状态才用的按键」，不要和官方技能键抢同一个键再用 `consumeClick`；
 要么轮询 GLFW，要么另绑一个没人用的键。
+
+## 2026-12-06 认领大神优化版（分支 adopt-expert，提交 9b670f7）
+
+- 来源：`临时_20261206.tar.xz` 里 `临时/xiaoyu/xiaoyu/`（306 文件 / 156 java / 21,523 行）。差异报告 `E:\yuanma\_intake_20261206\EXPERT-CHANGES.md`（改动 109、新增 16、删除 0）。
+- 基线：`star_rail_express 5.0.0`、`habitrain_core 2.1.2`（依赖声明 >=2.1.0）、`mod_version 1.1.0`；jar 名字随之变成 `xiaoyu-1.1.0.jar`。
+- 移植内容：宿主占用锁、里世界回滚快照、回合生命周期（beginRound/所有权标记）、刷新配置 v2（`xiaoyu-spawn-meta.json` + revision）、管理终端并发编辑（EditSession/EditConflict）、按键改为借官方 `abilityBind` + 读写原版 `clickCount`、注册自检 + `XiaoyuMixinPlugin`（`required:true`）、酒狐渲染器重写（自写 bake/renderRecursively）、`/xiaoyu jiuhu voice` 试听、`ChanghongBowEnchantments` 独立类、7 个 JUnit 测试、`tools/verify_xiaoyu_jar.py`（62 条）。
+- 我们保留：`HuangRoles` 删掉 `.setNeutralForKiller(false)`（否则荒被 `isNeutrals=true` 打回中立栏）、倒戈者改回「中立结算」、`/xiaoyu spawn` 诊断、中文名「小鱼」。
+- 按用户要求：删除 `MutePsychoDroneMixin`（连可选 mixin 配置一起删）；保留大神的「复活必须站墓碑 6 格内」；GeckoLib 仍按大神的写法打内嵌 jar（整合包侧的独立 geckolib 由小鱼删除）。
+- 校验：`build --no-daemon` → `RESULT: 62/63 checks passed, 0 failed, 1 skipped`，19 个单测全绿；产物 `build\libs\xiaoyu-1.1.0.jar` 2,884,242 字节 / `6C9ABDB5`，已复制 `dist\xiaoyu-1.1.0.jar`。
+- 本机注意：Windows 商店的 `python.exe` 是占位壳，`gradlew verify` 会退回 PowerShell 校验器；要跑大神那份 Python 校验需 `set XIAOYU_PYTHON=<真 python 路径>`（本机可用 bundled python）。
+- **未部署整合包**：本机整合包还是 SRE 4.3.0 + core 2.0.39，1.1.0 的 `depends` 会在加载期直接拒载。等小鱼把包升到 SRE 5.0.0 + core 2.1.x 后再复制 jar。
