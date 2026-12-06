@@ -4013,3 +4013,28 @@ public static boolean isBanned(Entity entity) {
 - 双版本实测：本工程源码对 **2.0.26 / 2.0.39 都能 `compileJava` 通过**（v2 API 是纯增量）。
 - 2.0.39 相对 2.0.26 的差异：`RoleFactionProfile.Builder` 新增一组 boolean 重载（`killer()/innocent()/neutral()/vigilanteTeam()/neutralForKiller()/neutralForInnocent()/mafiaTeam()`）、`RoleVisibilityProfile.killerBuilder()`、`RoleKey.parse(String)`、`ManagedSRERole` 多一个 `definition` 字段；**`applyCommonProfiles` 里 `setNeutralForKiller` 与 `setNeutrals` 的执行顺序对调**（先 neutralForKiller 后 neutrals）。本工程角色都写了显式 `.notNeutral()`，两版最终结果一致，不受影响。
 - 教训：为验证换版本，曾用 `Get-Content … | Set-Content -Encoding UTF8` 改 `build.gradle`，PS 5.1 按 GBK 读、UTF8 写，把中文注释写坏并吞掉换行（`compileOnly voicechat-api` 被并进注释）。**改含中文注释的文件一律用 write/edit 工具**，已整份重写修好。
+
+### 2026-12-06 太渊附身后按 G 脱离不了（根因：原版一键一绑定）
+
+**现象**：附身成功后按 G 没有反应，卡在附身里出不来。
+
+**根因（不是我们的包/状态机，是原版按键分发）**：
+
+- 1.21.1 的 `KeyMapping` 里 `MAP` 是 `Map<Key, KeyMapping>`，构造器**无条件 `MAP.put(key, this)`**，
+  而 `KeyMapping.set(Key, boolean)` 只取 `MAP.get(key)` 这**一个**。
+  也就是说：**同一个键绑多个动作时，只有最后注册的那个能收到点击**（控制界面里显示的红字冲突就是它）。
+- 玩家 `options.txt` 里 G 上同时挂着三个：`habitrain_core.drone_scan`、`noellesroles.ability`、
+  `xiaoyu.taiyuan.detach`。官方技能键在我们之后注册 → 我们的 mapping `consumeClick()` 永远返回 false
+  → `TaiyuanControlKeys` 里 `while (detachKey.consumeClick())` 一次都没进过。
+- 同一问题也影响 Y（`xiaoyu.taiyuan.exit_realm` vs `stupid_express.switch_personality`）。
+- E（选人面板）反而是靠「vanilla 背包界面出现后替换成我们的 Screen」工作的，所以没暴露。
+
+**修法**（`client\TaiyuanControlKeys.java`）：G / Y 不再依赖 `consumeClick`，
+改成每个 client tick 用 `InputConstants.isKeyDown(window, boundKey)` 读 GLFW 状态 + 边沿检测
+（`lastDetachDown` / `lastExitRealmDown`），有界面（聊天/背包）时不触发。
+键码用新增的 `mixin\client\KeyMappingAccessor`（`@Accessor("key")`）读**当前**绑定值，
+玩家在控制里改键仍然生效。按下时官方技能键照样会响应——旁观者技能链在
+`RoleSkill.java:441` 的 `if (!player.isSpectator())` 处 return，没有副作用。
+
+**教训**：以后给本工程加「只在某个特殊状态才用的按键」，不要和官方技能键抢同一个键再用 `consumeClick`；
+要么轮询 GLFW，要么另绑一个没人用的键。
