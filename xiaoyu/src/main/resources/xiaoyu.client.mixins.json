@@ -9,6 +9,7 @@
     "ForceHiddenMixin",
     "InventoryPlayerGridMixin",
     "JiuhuFoxRenderMixin",
+    "KeyMappingAccessor",
     "MarkedHighlightMixin",
     "MutePsychoDroneMixin",
     "NoShopWhilePossessingMixin",
