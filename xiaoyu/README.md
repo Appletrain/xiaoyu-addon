@@ -4049,3 +4049,18 @@ public static boolean isBanned(Entity entity) {
 - 校验：`build --no-daemon` → `RESULT: 62/63 checks passed, 0 failed, 1 skipped`，19 个单测全绿；产物 `build\libs\xiaoyu-1.1.0.jar` 2,884,242 字节 / `6C9ABDB5`，已复制 `dist\xiaoyu-1.1.0.jar`。
 - 本机注意：Windows 商店的 `python.exe` 是占位壳，`gradlew verify` 会退回 PowerShell 校验器；要跑大神那份 Python 校验需 `set XIAOYU_PYTHON=<真 python 路径>`（本机可用 bundled python）。
 - **未部署整合包**：本机整合包还是 SRE 4.3.0 + core 2.0.39，1.1.0 的 `depends` 会在加载期直接拒载。等小鱼把包升到 SRE 5.0.0 + core 2.1.x 后再复制 jar。
+
+## 2026-12-06 最新版本 1.1.0（main 合入，含本轮全部修复）
+
+- 分支 `adopt-expert` 已快进合入 `main`，`main` 头 = `087c645`。提交序列：`9b670f7`（认领优化版/新基线）→ `6d2dca1`（文档）→ `bd6f2aa`（太渊脱离服务端权威 + 万业真血原子化）→ `7fcb9a8`（五子棋九格 + 吃喝任务 50% + 太渊 Y 键与文案）→ `087c645`（游魂 15 秒文案统一）。
+- 这一轮相对大神原版的改动：
+  1. **太渊按 G 不脱离/延迟**：客户端不再依赖「本地同步状态」，附身/里世界里也接管官方技能键，统一发 `TaiyuanDetachC2S.AUTO`，由服务端按真实状态分派 `DETACH_TO_REALM` / `EXIT_REALM`；客户端 4 tick 去抖，顺带修掉「刚进里世界就出来」。
+  2. **万业真血扣款/复活原子化**：同 tick 去重（不再是 20 tick 节流，避免吞掉合法重试）；`REVIVING` 重入锁 + 先占名额、先扣 100 金币再复活，失败退款；清掉目标周围所有同名尸体，避免「复活出两个」。
+  3. **五子棋改真 3×3 九格**：`JiuhuGomokuBlock` 加 `PART` 属性，九格同一方块类型、只在中心格放方块实体；右键任一格都换算到中心棋盘；拆任意一格级联拆整盘；放置失败整盘回滚。
+  4. **酒狐吃喝任务 50%**：`JiuhuTaskBiasMixin` 在 `generateTaskInternal` RETURN 处，只对酒狐把结果替换成未占用的 EAT/DRINK（50%），不动其他角色。
+  5. **太渊 Y 键与文案**：`exitRealmKey` 默认 `Y`（G 也能提前结束）；介绍页深绿色、2 格、15 秒 CD、3 格、游魂 15 秒，与实现一致。
+  6. **游魂 15 秒**：介绍/简介与进入游魂的 actionBar 提示统一（此前介绍写 25 秒是旧文案）。
+- 校验：`build --no-daemon` → `RESULT: 62/63 checks passed, 0 failed, 1 skipped`，19 个单测全绿。产物 `build\libs\xiaoyu-1.1.0.jar` **2,888,250 字节 / `88116507`**，已复制 `dist\xiaoyu-1.1.0.jar`。
+- 给上游的缺陷清单：`docs/HANDOFF-2026-12-06-upstream.md`（芙兰背水一战的双口径、`setNeutralForKiller` 副作用、结算分栏语义、`NoSuchMethodError` 兼容、原版一键一绑定提示）。
+- 部署前提（未做）：整合包需先升到 `star_rail_express 5.0.0` + `habitrain_core 2.1.x`，并**删掉整合包里独立的 `geckolib-fabric-*.jar`**（1.1.0 已内嵌 GeckoLib，同 id 会拒载）；服端 jar 同样待停服后上传。
+- 芙兰（倒戈者按角色对象计数导致背水一战不触发）**不在本工程修**：官方 mod 由另一位在管，已交由他们改上游。
