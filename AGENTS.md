@@ -266,8 +266,10 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 
 **当前基线（2026-12-07）**：SRE `5.0.0`、core `2.1.0`（编译）/ `2.1.2`（运行）、GeckoLib `4.9.2`；主 mod 基线提交 `8e97218`。
 
-### 10.2 每次交付都推云端
+### 10.2 交付要推云端，但推送必须先经小鱼同意
 
-- 新版本交付 = `git commit` → `git push origin main` → `git tag vX.Y.Z` → `git push origin vX.Y.Z`；**没推送等于没交付**，`Appletrain/*` 才是唯一可信版本。
+- 流程 = `git commit` → **征求小鱼同意** → `git push origin main` → 打 tag → **再次征求同意** → `git push origin vX.Y.Z`。
+- **AI Agent 不得自行执行 `git push`**（含 tag、force、跨仓库推送、往别人仓库提 PR/合并）。没有小鱼在对话里明确说「可以推 / 推送吧 / 推上去」，一律只提交到本地。
+- 没推送的版本不算交付，但**什么时候推由小鱼决定**，AI 只负责把本地提交整理干净、把「待推」说清楚。
 - 推送前 `build --no-daemon` 全绿（§3）；提交信息照本节格式。
 - 主 mod / 官方 mod 大版本更新时，同步两个仓库后要更新 `libs\` 基线 + 本节 + `xiaoyu\README.md` 的基线记录。
