@@ -253,5 +253,21 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 - **不跟踪**（`.gitignore` 里都有理由注释）：`libs\*.jar`（6 个依赖共 83.7 MB，**本地必须有，仓库里没有**）、`build\`、`.gradle\`、`dist\`（含 `rollback\*.bak`）、`StarRailExpress-master\`（官方源码 318 MB）、`_*` 草稿/解包（`_core39`/`_hbcore`/`_srejar`/`_ext_*`…）、`jiuhu-model\_models`（whisper 缓存 2.3 GB）/`sounds`/`preview`、日志与压缩包。
 - 换行：`.gitattributes` 强制 LF，`core.autocrlf=false`（仓库级本地配置）。**别开 autocrlf**，否则 Windows 上 checkout 会把源码改成 CRLF，制造整文件假 diff。
 - **提交信息**：Conventional Commits + 中文，照 `pifu-mod` 的写法——`feat(scope): 做了什么` / `fix(scope): …` / `docs(scope): …` / `chore(scope): …` / `refactor(scope): …`；一次提交一件事，body 写清「为什么」。
-- 纪律：`git add -A` 前先 `git status` 扫一眼有没有大文件；不提交 jar/素材；提交前 `build --no-daemon` 全绿（§3）；目前**没有远端**，也还没有 `.git\hooks` 自定义钩子。
+- 纪律：`git add -A` 前先 `git status` 扫一眼有没有大文件；不提交 jar/素材；提交前 `build --no-daemon` 全绿（§3）；远端为 `Appletrain/xiaoyu-addon`（私有，2026-12-07 起）；`E:\pifu\pifu-mod` 对应 `Appletrain/pifu-mod`（私有）。
 - 副作用：`.git` 出现在 `E:\yuanma` 后，DSH 的「项目根」判定（最近含 `.git` 的祖先）**从此落在 `E:\yuanma`**——放在 `E:\yuanma\.dsh\skills\` 的技能会被识别为项目级技能（rank 100）。
+
+### 10.1 动手前先同步上游（2026-12-07 起，硬性）
+
+1. `E:\yuanma`（xiaoyu）和 `E:\pifu\pifu-mod`（pifu）各跑一次 `git pull --ff-only`，确认在 `Appletrain/xiaoyu-addon`、`Appletrain/pifu-mod` 的最新 `main` 上；有本地改动先 `git status` 看清楚，**不许** `reset --hard` 抹掉。
+2. 对照上游有没有新版本：
+   - 主 mod：`git ls-remote https://github.com/Appletrain/StarRail-Express-Further-modifications main`，与本节的基线提交对比；
+   - 官方 SRE / core：对照 `xiaoyu\libs\` 里的 jar 与整合包/服端实际版本；官方出新 jar 先换 `libs\` 并构建通过。
+3. 基线不一致时**先升级基线再写需求**：换 jar → `build --no-daemon` 全绿 → 提交 → 再动代码。
+
+**当前基线（2026-12-07）**：SRE `5.0.0`、core `2.1.0`（编译）/ `2.1.2`（运行）、GeckoLib `4.9.2`；主 mod 基线提交 `8e97218`。
+
+### 10.2 每次交付都推云端
+
+- 新版本交付 = `git commit` → `git push origin main` → `git tag vX.Y.Z` → `git push origin vX.Y.Z`；**没推送等于没交付**，`Appletrain/*` 才是唯一可信版本。
+- 推送前 `build --no-daemon` 全绿（§3）；提交信息照本节格式。
+- 主 mod / 官方 mod 大版本更新时，同步两个仓库后要更新 `libs\` 基线 + 本节 + `xiaoyu\README.md` 的基线记录。

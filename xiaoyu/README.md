@@ -4064,3 +4064,13 @@ public static boolean isBanned(Entity entity) {
 - 给上游的缺陷清单：`docs/HANDOFF-2026-12-06-upstream.md`（芙兰背水一战的双口径、`setNeutralForKiller` 副作用、结算分栏语义、`NoSuchMethodError` 兼容、原版一键一绑定提示）。
 - 部署前提（未做）：整合包需先升到 `star_rail_express 5.0.0` + `habitrain_core 2.1.x`，并**删掉整合包里独立的 `geckolib-fabric-*.jar`**（1.1.0 已内嵌 GeckoLib，同 id 会拒载）；服端 jar 同样待停服后上传。
 - 芙兰（倒戈者按角色对象计数导致背水一战不触发）**不在本工程修**：官方 mod 由另一位在管，已交由他们改上游。
+
+## 13. 版本库与同步规则（2026-12-07）
+
+- **云端权威**：`Appletrain/xiaoyu-addon`（本工程）、`Appletrain/pifu-mod`（皮肤包），均为私有仓库。
+- **动手前先同步**（硬性）：
+  1. `git pull --ff-only`，确认在 `Appletrain/*` 的最新 `main`；
+  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `8e97218`）与 `libs\` 里的 jar 版本，别拿老基线开发；
+  3. 基线不一致就先换 jar、`build --no-daemon` 全绿、提交，再写需求。
+- **每次交付都推云端**：`commit` + `push main` + 打 tag + `push tag`，缺一不可；没推送等于没交付。
+- **当前基线**：SRE `5.0.0` / core `2.1.0`（编译）/ `2.1.2`（运行）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
