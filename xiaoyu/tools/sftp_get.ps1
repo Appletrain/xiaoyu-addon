@@ -13,11 +13,11 @@ param(
     [string]$Session = '',
     [string]$HostName = 'sfe4-connect.simpfun.cn',
     [int]$Port = 2009,
-    [string]$User = 'sfe3392995.[instance-id]',
+    [string]$User = '<panel-user>',
     [string]$Password = $env:WINSCP_SFTP_PASSWORD,
     [string]$PrivateKey = $env:WINSCP_SFTP_KEY,
     [string]$Passphrase = $env:WINSCP_SFTP_PASSPHRASE,
-    [string]$HostKey = 'ssh-ed25519 255 [redacted-hostkey]',
+    [string]$HostKey = '<panel-hostkey>',
     [Parameter(Mandatory = $true)][string]$RemoteFile,
     [Parameter(Mandatory = $true)][string]$LocalFile
 )
