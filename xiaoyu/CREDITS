@@ -11,3 +11,15 @@ Jiuhu (`xiaoyu:jiuhu`) Voice Assets:
 Jiuhu (`xiaoyu:jiuhu`) `winefox` Model / Animation / Texture Assets:
 - Touhou Little Maid custom model/texture pack
 - License: CC BY-NC-SA 4.0 (https://creativecommons.org/licenses/by-nc-sa/4.0/)
+
+Jiuhu (`xiaoyu:jiuhu`) Model & Texture Assets:
+- Model / animation / texture: Touhou Little Maid (车万女仆) by TartaricAcid & contributors
+- Upstream code: MIT; model & texture assets: CC BY-NC-SA 4.0
+- Source: https://github.com/TartaricAcid/TouhouLittleMaid
+- 改动说明：裁掉狐耳狐尾骨骼、重新绑定动画；未商用。
+
+License summary:
+- Code: LGPL-3.0 (see LICENSE / COPYING / NOTICE)
+- Third-party assets (models, textures, animations, voices): keep their original
+  licenses (MIT / CC BY-NC-SA 4.0 / BOOTH non-commercial terms).
+- 整个仓库按「非商用」分发；再分发请保留本文件与上述署名。
