@@ -1,10 +1,10 @@
 # AGENTS.md
 
-管辖范围：**`E:\yuanma\` 及其全部子目录**（`StarRailExpress-master\` 官方源码、`xiaoyu\` 本工程、`libs\`/`_*` 参考物料）。
+管辖范围：**本仓库根（= 工程根，工作区里是 `mods/xiaoyu`）**。仓库外只读参考目录见 §1 的「本机参考」列。
 工作目录落在本目录或其任意子目录时，本文件生效。
 
 > 来源：Mike 的规则文件（2026-10-22）+ 小鱼本机实测修正。
-> 本文件只写「该怎么做」。**改动历史、踩坑过程写进 `xiaoyu\README.md`，不要往本文件追加流水账。**
+> 本文件只写「该怎么做」。**改动历史、踩坑过程写进 `README.md`，不要往本文件追加流水账。**
 
 ---
 
@@ -21,13 +21,13 @@
 
 | 关键词 | 是什么 | 路径 | 可写 |
 |---|---|---|---|
-| **官方 / 上游 / 本体 / dlc** | StarRailExpress **4.3.0**（Fabric 1.21.1，Mojang mappings，含 `starrailexpress`/`noellesroles`/`stupid_express`/`harpymodloader`/`net.exmo`） | `E:\yuanma\StarRailExpress-master\` | ❌ **只读**，`src\**\*.java` 一个字节都不能动 |
-| **core / 核心 / api** | `habitrain_core` **2.1.2**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（编译可用 2.1.0；2.0.39 / 2.0.26 仅留作回滚） | `E:\yuanma\xiaoyu\libs\habitrain_core-2.1.2.jar`、旧版 `_core39\`、`_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
+| **官方 / 上游 / 本体 / dlc** | StarRailExpress **5.0.0**（Fabric 1.21.1，Mojang mappings，含 `starrailexpress`/`noellesroles`/`stupid_express`/`harpymodloader`/`net.exmo`） | `E:\yuanma\StarRailExpress-master\`（本机参考，仓库外） | ❌ **只读**，`src\**\*.java` 一个字节都不能动 |
+| **core / 核心 / api** | `habitrain_core` **2.1.2**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（编译可用 2.1.0；2.0.39 / 2.0.26 仅留作回滚） | `libs\habitrain_core-2.1.2.jar`、旧版 `_core39\`、`_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
 | **抽奖 / lottery / 补齐** | `habitrain_lottery` **1.1.58**（皮肤/邮件/资产/角色卡/每日任务，MIT） | `E:\yuanma\habitrain_lottery-1.1.58.jar` | ❌ 只有 jar |
-| **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，**1.1.0**，`depends: starrailexpress >=5.0.0 + habitrain_core >=2.1.0 + wathe + cloth-config + geckolib`） | `E:\yuanma\xiaoyu\` | ✅ 唯一可改的工程 |
+| **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，**1.1.0**，`depends: starrailexpress >=5.0.0 + habitrain_core >=2.1.0 + wathe + cloth-config + geckolib`） | 本仓库根 | ✅ 唯一可改的工程 |
 | **接口文档 / SKILL** | 角色扩展 API v2 官方接入文档 + `SKILL.md` + 12 篇 references | `E:\yuanma\哈比列车角色接口v2接入包-2.0.25\...\using-habitrain-role-extension-api\` | ❌ 只读 |
-| **字节码事实** | 2.0.25 的 v2 API 字节码核对结论 | `E:\yuanma\habitrain-v2-api-facts.md` | 只读 |
-| **本工程现状** | 全量实现说明、踩坑、太渊设计 | `E:\yuanma\xiaoyu\README.md`（1806 行）、`docs\taiyuan-shangqing-design.md` | 只读，可追加 |
+| **字节码事实** | 2.0.25 的 v2 API 字节码核对结论 | `habitrain-v2-api-facts.md` | 只读 |
+| **本工程现状** | 全量实现说明、踩坑、太渊设计 | `README.md`（1806 行）、`docs\taiyuan-shangqing-design.md` | 只读，可追加 |
 
 已注册角色（path 全局唯一，**不可复用**）：`xiaoyu:changhong_xian`（长虹仙，警长阵营）、`xiaoyu:yaoji`（妖姬，杀手）、`xiaoyu:youhun`（游魂，太渊中间形态，不随机生成）、`xiaoyu:taiyuan_shangqing`（太渊上卿，杀手）。
 
@@ -35,11 +35,11 @@
 
 ## 2. 文件访问边界（Mike 规则，按本机修正）
 
-- **可写**：`E:\yuanma\` 下（主要是 `xiaoyu\`）。
+- **可写**：本仓库根内（工作区 `mods/xiaoyu`）；`E:\yuanma\` 旧目录只作参考。
 - **只读参考**：`E:\yuanma\StarRailExpress-master\`（官方源码）、`E:\yuanma\哈比列车角色接口v2接入包-2.0.25\`、`E:\桌面\整合包\`（JDK/游戏）、`D:\` 根与 `E:\桌面\` 里的素材 jar/皮肤包。
 - **禁止**：改官方 `StarRailExpress-master\src\` 的 Java（验证器断言「源 Mod .java 零改动」）；读写 `_crash_*`、`_dumps`、`_jarcheck*`、`.gradle`、`build` 里的临时物（排障需要时先问小鱼）。
 - **本地部署写入**只允许一个位置：`E:\.minecraft\versions\列车自动更新\automodpack\modpacks\play.simpfun.cn-20674\mods\`（注意不是 `versions\列车自动更新\mods\`）。
-- **远端服（简幻欢）**：SFTP `sfe4-connect.simpfun.cn:2011`，用户 `sfe3392995.70196258`，密码与 hostkey 见 `xiaoyu\README.md` §9。工具：`xiaoyu\tools\sftp_probe.ps1`（只读列表）、`sftp_get.ps1`（只读下载）、`sftp_put.ps1`（上传，`-Backup -VerifyHash` 必带）。
+- **远端服（简幻欢）**：SFTP `sfe4-connect.simpfun.cn:2011`，用户 `sfe3392995.70196258`，密码与 hostkey 见 `README.md` §9。工具：`tools\sftp_probe.ps1`（只读列表）、`sftp_get.ps1`（只读下载）、`sftp_put.ps1`（上传，`-Backup -VerifyHash` 必带）。
   - 远端**只许写** `/mods/xiaoyu-1.0.0.jar`（及回滚用的 `.bak-*`）；`config/`、`world/`、`server.properties` 等一律只读，要改先问小鱼。
   - 传 jar 前**必须确认服务器已停**（运行中传 → `ZipException: invalid LOC header`）。
   - **重启只能小鱼在面板点**，SFTP 做不到；传完就交给小鱼重启。
@@ -56,7 +56,7 @@
 
 ```powershell
 $env:JAVA_HOME='E:\桌面\整合包\java21'
-cd 'E:\yuanma\xiaoyu'
+cd 'E:\yuanma\appletrain-workspace\mods\xiaoyu'
 .\gradlew.bat build --no-daemon          # build → check → test → verify → assemble
 ```
 
@@ -66,10 +66,10 @@ cd 'E:\yuanma\xiaoyu'
 - **只编译通过 ≠ 完成**。静态层通过不等于游戏行为正确；实机没验证的，回复里写「未实机验证」。
 
 **交付**：
-1. 产物 `build\libs\xiaoyu-1.0.0.jar` → 复制到 `xiaoyu\dist\`；
+1. 产物 `build\libs\xiaoyu-1.0.0.jar` → 复制到 `dist\`；
 2. 部署到整合包 `mods\`：**必须在游戏完全退出后复制**（运行中复制会得到损坏 zip，启动报 `ZipException: invalid LOC header`）；
 3. 整合包里 `star_rail_express >= 5.0.0` 与 `habitrain_core >= 2.1.0` 必须同时在（`depends` 硬依赖，缺了拒载）；`geckolib` 现在被打进 jar，整合包里的独立 geckolib 要删掉，否则同 id 重复。
-4. **远端服**（要上线到多人服时才做，流程见 `xiaoyu\README.md` §9）：服务器停 → `tools\sftp_put.ps1 -LocalFile build\libs\xiaoyu-1.0.0.jar -RemoteFile /mods/xiaoyu-1.0.0.jar -Backup -VerifyHash` → 让小鱼在面板点重启 → 从 `logs/latest.log` 确认四行 `Registered ADD role xiaoyu:*` 且无 `[xiaoyu]` 报错（有错就回滚 `.bak-*`）。
+4. **远端服**（要上线到多人服时才做，流程见 `README.md` §9）：服务器停 → `tools\sftp_put.ps1 -LocalFile build\libs\xiaoyu-1.0.0.jar -RemoteFile /mods/xiaoyu-1.0.0.jar -Backup -VerifyHash` → 让小鱼在面板点重启 → 从 `logs/latest.log` 确认四行 `Registered ADD role xiaoyu:*` 且无 `[xiaoyu]` 报错（有错就回滚 `.bak-*`）。
 
 **Java 进程清理**：`--no-daemon` 的一次性 Daemon 应在命令结束自动退出。收工前确认本次 build 的 java 子进程已退出；有遗留先 `.\gradlew.bat --status` 查，只有确认同版本同用户目录无其他构建任务时才 `--stop`。**禁止按 `java.exe` 名称批量结束进程**，不得关掉游戏/IDE。查不到归属就如实说明。
 
@@ -193,13 +193,13 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 - 不新增依赖；必须新增时走在线仓库，不要把 jar 直接丢进工程。
 - 新逻辑优先事件/API，其次 `RoleData` tick，最后才是 Mixin。
 - 每次改完自问：注册期有没有副作用？客户端/服务端是否都覆盖？失败路径会不会卡状态机？
-- **不要往本文件追加历史**；变更写到 `xiaoyu\README.md` 对应小节（带日期与原因）。
+- **不要往本文件追加历史**；变更写到 `README.md` 对应小节（带日期与原因）。
 
 ---
 
 ## 8. 当前进行中：太渊上卿（`xiaoyu:taiyuan_shangqing`）
 
-- 设计定稿：`xiaoyu\docs\taiyuan-shangqing-design.md`（2026-10-21，含状态机、数值、复用点、风险表）。
+- 设计定稿：`docs\taiyuan-shangqing-design.md`（2026-10-21，含状态机、数值、复用点、风险表）。
 - **规则定稿 v2026-10-22（用户原话整理，以此为准；与旧记录冲突时以本节为准）**：
 
   - **标记**：按 G 标记**准星对准的那个人**（服务端 3 格射线 + 方块遮挡裁剪，照监察员的实现；不再是「身边 2 格扫描」），最多 3 人，被标记者在太渊眼里是**深绿色**框（`MARK_COLOR = 0xFF2E7D32`；小透明这类默认不出框的角色也能标出来）。
@@ -238,8 +238,8 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 ## 9. 每次新对话的开场动作
 
 1. 读本文件（已在上下文就跳过）。
-2. 认任务：角色相关 → 读 `SKILL.md` + 对应 references；实现细节 → 读 `xiaoyu\README.md` 对应小节（§0b 注册、§1 目录、§2 加角色、§4 技能、§6 坑）。
-3. 查环境：`JAVA_HOME` 是 21？`xiaoyu\libs\` 里依赖齐？（`star_rail_express-5.0.0`、`habitrain_core-2.1.2`（2.1.0 亦可；2.0.39/2.0.26 留作回滚）、`geckolib-fabric-1.21.1-4.9.2`、`wathe-1.3.2`、`ratatouille-1.4.3-1.21.1`、`sre-lib-1.0.3`、`voicechat-api-2.6.0`）
+2. 认任务：角色相关 → 读 `SKILL.md` + 对应 references；实现细节 → 读 `README.md` 对应小节（§0b 注册、§1 目录、§2 加角色、§4 技能、§6 坑）。
+3. 查环境：`JAVA_HOME` 是 21？`libs\` 里依赖齐？（`star_rail_express-5.0.0`、`habitrain_core-2.1.2`（2.1.0 亦可；2.0.39/2.0.26 留作回滚）、`geckolib-fabric-1.21.1-4.9.2`、`wathe-1.3.2`、`ratatouille-1.4.3-1.21.1`、`sre-lib-1.0.3`、`voicechat-api-2.6.0`）
 4. 动手前说清楚要改哪些文件、为什么；大改等确认。**任务沾到死亡就先答 §4.4 那四个问题**，答不上来就别写代码。
 5. 收尾：`build --no-daemon` + verify 全绿 → 复制 `dist\` → 需要时部署（游戏已退出）→ 清进程 → 如实报告「做过什么 / 验证到哪一层 / 没做什么」。
 
@@ -247,21 +247,22 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 
 ## 10. 版本库（git，2026-12-03 起）
 
-- **仓库根 = `E:\yuanma`**（`.git` 在这里；`xiaoyu\` 是子目录）。初始提交 `bf810cb`，303 个文件 / 7.0 MB。
+- **仓库根 = 工程根**（2026-12-07 起）。`.git` 在工程根，`build.gradle`/`src`/`gradle` 与它同级；本地工作副本在团队工作区的 `mods/xiaoyu`。
+- **历史**：初始提交 `bf810cb`（303 文件 / 7.0 MB）→ `4e767f1` 把原 `xiaoyu/` 子目录上移一层（纯重命名）。
 - 本地身份：`pifu-dev <pifu-dev@localhost>`（与 `E:\pifu\pifu-mod` 一致，`git config` 是仓库级）。
-- **跟踪**：`xiaoyu\src`（Java + 资源 + 语言文件）、`xiaoyu\docs`、`xiaoyu\tools`、`xiaoyu\README.md`、`xiaoyu\*.gradle`、gradle wrapper、根 `AGENTS.md` / `habitrain-v2-api-facts.md` / `jiuhu-desc.txt` / `.gitignore` / `.gitattributes`、`jiuhu-model\*.py|*.json|*.txt`。
+- **跟踪**：`src`（Java + 资源 + 语言文件）、`docs`、`tools`、`README.md`、`*.gradle`、gradle wrapper、根 `AGENTS.md` / `habitrain-v2-api-facts.md` / `jiuhu-desc.txt` / `.gitignore` / `.gitattributes`、`jiuhu-model\*.py|*.json|*.txt`。
 - **不跟踪**（`.gitignore` 里都有理由注释）：`libs\*.jar`（6 个依赖共 83.7 MB，**本地必须有，仓库里没有**）、`build\`、`.gradle\`、`dist\`（含 `rollback\*.bak`）、`StarRailExpress-master\`（官方源码 318 MB）、`_*` 草稿/解包（`_core39`/`_hbcore`/`_srejar`/`_ext_*`…）、`jiuhu-model\_models`（whisper 缓存 2.3 GB）/`sounds`/`preview`、日志与压缩包。
 - 换行：`.gitattributes` 强制 LF，`core.autocrlf=false`（仓库级本地配置）。**别开 autocrlf**，否则 Windows 上 checkout 会把源码改成 CRLF，制造整文件假 diff。
 - **提交信息**：Conventional Commits + 中文，照 `pifu-mod` 的写法——`feat(scope): 做了什么` / `fix(scope): …` / `docs(scope): …` / `chore(scope): …` / `refactor(scope): …`；一次提交一件事，body 写清「为什么」。
 - 纪律：`git add -A` 前先 `git status` 扫一眼有没有大文件；不提交 jar/素材；提交前 `build --no-daemon` 全绿（§3）；远端为 `Appletrain/xiaoyu-addon`（私有，2026-12-07 起）；`E:\pifu\pifu-mod` 对应 `Appletrain/pifu-mod`（私有）。
-- 副作用：`.git` 出现在 `E:\yuanma` 后，DSH 的「项目根」判定（最近含 `.git` 的祖先）**从此落在 `E:\yuanma`**——放在 `E:\yuanma\.dsh\skills\` 的技能会被识别为项目级技能（rank 100）。
+- 副作用：`.git` 现在在工程根，DSH 的「项目根」判定落在 `mods/xiaoyu`；放技能请放工作区根或明确指定，不要再依赖 `E:\yuanma`。
 
 ### 10.1 动手前先同步上游（2026-12-07 起，硬性）
 
-1. `E:\yuanma`（xiaoyu）和 `E:\pifu\pifu-mod`（pifu）各跑一次 `git pull --ff-only`，确认在 `Appletrain/xiaoyu-addon`、`Appletrain/pifu-mod` 的最新 `main` 上；有本地改动先 `git status` 看清楚，**不许** `reset --hard` 抹掉。
+1. 本仓库（工作区 `mods/xiaoyu`）和 `E:\pifu\pifu-mod`（pifu）各跑一次 `git pull --ff-only`，确认在 `Appletrain/xiaoyu-addon`、`Appletrain/pifu-mod` 的最新 `main` 上；有本地改动先 `git status` 看清楚，**不许** `reset --hard` 抹掉。
 2. 对照上游有没有新版本：
    - 主 mod：`git ls-remote https://github.com/Appletrain/StarRail-Express-Further-modifications main`，与本节的基线提交对比；
-   - 官方 SRE / core：对照 `xiaoyu\libs\` 里的 jar 与整合包/服端实际版本；官方出新 jar 先换 `libs\` 并构建通过。
+   - 官方 SRE / core：对照 `libs\` 里的 jar 与整合包/服端实际版本；官方出新 jar 先换 `libs\` 并构建通过。
 3. 基线不一致时**先升级基线再写需求**：换 jar → `build --no-daemon` 全绿 → 提交 → 再动代码。
 
 **当前基线（2026-12-07）**：SRE `5.0.0`、core `2.1.0`（编译）/ `2.1.2`（运行）、GeckoLib `4.9.2`；主 mod 基线提交 `8e97218`。
@@ -272,4 +273,4 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 - **AI Agent 不得自行执行 `git push`**（含 tag、force、跨仓库推送、往别人仓库提 PR/合并）。没有小鱼在对话里明确说「可以推 / 推送吧 / 推上去」，一律只提交到本地。
 - 没推送的版本不算交付，但**什么时候推由小鱼决定**，AI 只负责把本地提交整理干净、把「待推」说清楚。
 - 推送前 `build --no-daemon` 全绿（§3）；提交信息照本节格式。
-- 主 mod / 官方 mod 大版本更新时，同步两个仓库后要更新 `libs\` 基线 + 本节 + `xiaoyu\README.md` 的基线记录。
+- 主 mod / 官方 mod 大版本更新时，同步两个仓库后要更新 `libs\` 基线 + 本节 + `README.md` 的基线记录。
