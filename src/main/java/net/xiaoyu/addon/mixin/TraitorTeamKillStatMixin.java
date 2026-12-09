@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.wifi.starrailexpress.api.GameMode;
 import io.wifi.starrailexpress.stats.PlayerStats;
 import net.minecraft.resources.ResourceLocation;
@@ -34,6 +36,9 @@ import java.util.List;
  * <p>注意这里**不**拦 {@code OnTeammateKilledTeammate} 事件：它的两个监听方
  * （{@code XiaoNaoHandler}、{@code LeatherPigPlayerComponent}）已经由
  * {@code TraitorXiaoNaoMixin} 与阵营改写各管各的，多拦一处反而更容易漏。
+ *
+ * <p>2026-12-09 增补：同一个调用栈还负责把「他杀人 / 他被杀」的分栏计数改记中立
+ * （原来记在平民栏，与结算画面里他站的中立栏矛盾，见下方四个 {@code WrapOperation}）。
  */
 @Mixin(GameMode.class)
 public abstract class TraitorTeamKillStatMixin {
@@ -86,6 +91,52 @@ public abstract class TraitorTeamKillStatMixin {
         roleStats.incrementTeamKillsAsRole();
     }
 
+    // ---- 2026-12-09：击杀/死亡的分栏计数也按「杀手中立」记 ----
+    // 官方在 GameMode.killPlayer 里按角色对象把击杀分成 sheriff/killer/neutral/civilian 四栏
+    // （GameMode.java:342-350），死亡同理（:383-391）。倒戈者保留原职业，所以
+    // 「他杀人」会记进平民击杀、「他被杀」会记进平民死亡，与结算栏里他站的中立栏对不上。
+    // 这里用同一个调用栈做分流：凶手是他 → 记中立击杀；受害者是他 → 记中立死亡。
+
+    @WrapOperation(method = "killPlayer", at = @At(value = "INVOKE",
+            target = "Lio/wifi/starrailexpress/stats/PlayerStats;incrementTotalCivilianKills()V"))
+    private void xiaoyu$traitorKillAsNeutralKill(PlayerStats stats, Operation<Void> original) {
+        if (xiaoyu$currentKillerIsTraitor()) {
+            stats.incrementTotalNeutralKills();
+            return;
+        }
+        original.call(stats);
+    }
+
+    @WrapOperation(method = "killPlayer", at = @At(value = "INVOKE",
+            target = "Lio/wifi/starrailexpress/stats/PlayerStats;incrementTotalSheriffKills()V"))
+    private void xiaoyu$traitorSheriffKillAsNeutralKill(PlayerStats stats, Operation<Void> original) {
+        if (xiaoyu$currentKillerIsTraitor()) {
+            stats.incrementTotalNeutralKills();
+            return;
+        }
+        original.call(stats);
+    }
+
+    @WrapOperation(method = "killPlayer", at = @At(value = "INVOKE",
+            target = "Lio/wifi/starrailexpress/stats/PlayerStats;incrementTotalCivilianDeaths()V"))
+    private void xiaoyu$traitorDeathAsNeutralDeath(PlayerStats stats, Operation<Void> original) {
+        if (xiaoyu$currentVictimIsTraitor()) {
+            stats.incrementTotalNeutralDeaths();
+            return;
+        }
+        original.call(stats);
+    }
+
+    @WrapOperation(method = "killPlayer", at = @At(value = "INVOKE",
+            target = "Lio/wifi/starrailexpress/stats/PlayerStats;incrementTotalSheriffDeaths()V"))
+    private void xiaoyu$traitorSheriffDeathAsNeutralDeath(PlayerStats stats, Operation<Void> original) {
+        if (xiaoyu$currentVictimIsTraitor()) {
+            stats.incrementTotalNeutralDeaths();
+            return;
+        }
+        original.call(stats);
+    }
+
     /**
      * 凶手或受害者任一在倒戈者名单里就跳过计数。
      *
@@ -94,13 +145,30 @@ public abstract class TraitorTeamKillStatMixin {
      */
     @Unique
     private static boolean xiaoyu$isTraitorInvolved() {
+        return xiaoyu$currentKillerIsTraitor() || xiaoyu$currentVictimIsTraitor();
+    }
+
+    @Unique
+    private static Player xiaoyu$currentKiller() {
         List<Player> killStack = XIAOYU_KILL_STACK.get();
-        Player killer = killStack.isEmpty() ? null : killStack.get(killStack.size() - 1);
-        if (killer != null && Traitors.isTraitor(killer.getUUID())) {
-            return true;
-        }
+        return killStack.isEmpty() ? null : killStack.get(killStack.size() - 1);
+    }
+
+    @Unique
+    private static Player xiaoyu$currentVictim() {
         List<Player> victimStack = XIAOYU_VICTIM_STACK.get();
-        Player victim = victimStack.isEmpty() ? null : victimStack.get(victimStack.size() - 1);
+        return victimStack.isEmpty() ? null : victimStack.get(victimStack.size() - 1);
+    }
+
+    @Unique
+    private static boolean xiaoyu$currentKillerIsTraitor() {
+        Player killer = xiaoyu$currentKiller();
+        return killer != null && Traitors.isTraitor(killer.getUUID());
+    }
+
+    @Unique
+    private static boolean xiaoyu$currentVictimIsTraitor() {
+        Player victim = xiaoyu$currentVictim();
         return victim != null && Traitors.isTraitor(victim.getUUID());
     }
 }

@@ -26,13 +26,18 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>所以这里只记一张 UUID 表，阵营判定在几个关键入口按玩家改：
  * <ul>
  *   <li>{@code SREGameWorldComponent#canIncreaseSurvivingInnocents} → false（不计入好人存活）</li>
- *   <li>{@code SREGameWorldComponent#canIncreaseSurvivingKillers} → true（计入杀手存活）</li>
+ *   <li>{@code canIncreaseSurvivingKillers} <b>不包</b>：设计口径是「归属中立偏杀手阵营」，
+ *       与官方 wind_yaose 同类，官方杀手中立一律不算杀手存活；真杀手全灭即判好人胜（2026-12-09 定案）</li>
  *   <li>{@code SREGameWorldComponent#isKillerTeam(UUID|Player)} / {@code isKillerTeamStatic} → true</li>
  *   <li>{@code SREGameWorldComponent#isInnocent(UUID|Player)} → false（他不再算好人一侧；
  *       小脑榜 / 阵营统计这类「按玩家判好人」的第三方 mod 靠它，见 README §11.10h）</li>
  *   <li>{@code SREGameWorldComponent#canSeeKillerTeammate} → true</li>
- *   <li>{@code SRERole#canXiaonao} → true（他杀好人不是误杀，不挨小脑惩罚）</li>
+ *   <li>{@code SREGameWorldComponent#canPickUpRevolver} → false（左轮仍是杀手专属）</li>
+ *   <li>{@code SRERole#canXiaonao} / {@code SRERole#canBeXiaonao} → true
+ *       （他杀好人不是误杀，别人杀他也不是误杀；见 {@code mixin\TraitorXiaoNaoMixin.java}）</li>
  * </ul>
+ * 结算口径：胜负与击杀/死亡分栏都按「杀手中立」记（{@code TraitorWinStatsMixin} /
+ * {@code TraitorTeamKillStatMixin}）；「保留原职业、不换杀手」这个 2026-12-03 的取舍仍然有效。
  * 见 {@code mixin\TraitorFactionMixin.java} / {@code mixin\TraitorXiaoNaoMixin.java}。
  *
  * <p>名单必须同步给客户端：{@code SREGameWorldComponent} 客户端也有一份，本能高亮、结算名单分栏
@@ -98,15 +103,15 @@ public final class Traitors {
     /**
      * 进服补发：中途进服/重连的玩家也要知道谁是倒戈者。
      *
+     * <p>**空表也要发**（2026-12-09 修）：客户端的名单是整表替换，重连的客户端可能还留着上一局的
+     * 名单；此时如果服务端因为「名单为空」直接返回，对方就会一直用旧名单画本能/结算分栏。
+     * 空包也是权威全量，正好把对方清空。
+     *
      * <p>在 {@code XiaoyuAddon#onInitialize()} 调一次（common 入口，两端都跑，但只有服务端会真有玩家加入）。
      */
     public static void registerJoinSync() {
-        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            if (TRAITORS.isEmpty()) {
-                return;
-            }
-            ServerPlayNetworking.send(handler.getPlayer(), new TraitorListS2C(snapshot()));
-        });
+        ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+                ServerPlayNetworking.send(handler.getPlayer(), new TraitorListS2C(snapshot())));
     }
 
     /** 对局结束统一清空（见 {@code AddonRoundCleanup#fullSweep}）；静态表是进程级的，不清会串局。 */

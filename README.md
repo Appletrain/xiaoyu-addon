@@ -3076,7 +3076,7 @@ finally { /* 换回 before（或 removeRole） */ }     // 换回也必须 false
 | 文件 | 作用 |
 |---|---|
 | `role\Traitors.java`（新） | 进程级 `Set<UUID>`：`mark / isTraitor / size / clear` |
-| `mixin\TraitorFactionMixin.java`（新） | `@Mixin(SREGameWorldComponent.class)`，六个 `@Inject(HEAD, cancellable)`：`canIncreaseSurvivingInnocents`→false、`canIncreaseSurvivingKillers`→true、`isKillerTeam(UUID)`、`isKillerTeam(Player)`、`isKillerTeamStatic(Player)`、`canSeeKillerTeammate(Player)` |
+| `mixin\TraitorFactionMixin.java`（新） | `@Mixin(SREGameWorldComponent.class)`，七个 `@WrapMethod` + 一段「故意不包 `canIncreaseSurvivingKillers`」注释：`canIncreaseSurvivingInnocents`→false、`isKillerTeam(UUID)`/`isKillerTeam(Player)`/`isKillerTeamStatic(Player)`→true、`isInnocent(UUID)`/`isInnocent(Player)`→false、`canSeeKillerTeammate`→true、`canPickUpRevolver`→false |
 | `mixin\TraitorXiaoNaoMixin.java`（新） | `@Mixin(SRERole.class)` 的 `canXiaonao` HEAD：凶手在名单里就返回 true（免小脑） |
 | `role\WanyeBloodMechanic.java` | 删 `changeRole` 与「继承之力」授予，改 `Traitors.mark(dead)`；刀 + 商店赠品保留 |
 | `role\AddonRoundCleanup.java` | `fullSweep` 加 ⓪c：`Traitors.clear();`（静态表进程级，不清会带到下一局） |
@@ -3954,6 +3954,31 @@ public static boolean isBanned(Entity entity) {
 
 ---
 
+#### 11.23 倒戈者：判胜与击杀/死亡分栏都按「杀手中立」（2026-12-09 修）
+
+**现象**：他的击杀/死亡在统计里记进平民栏，与结算画面的中立栏对不上；另外「只剩倒戈者 + 最后一名平民」会立刻判好人胜。
+
+**原因**：2026-12-03 方案 B 让他保留原职业，官方胜负循环（`SREMurderGameMode.java:449-461`）与统计分类（`GameMode.java:342-350` / `:383-391`）都按**角色对象**判定，名单里的人既不算平民也不算杀手。
+
+**修法**（全部在 `mixin\TraitorFactionMixin` / `TraitorTeamKillStatMixin` / `Traitors` / `AddonRoles`）：
+
+1. **存活计数不改**：`canIncreaseSurvivingKillers` 不包。用户 2026-12-09 定案，倒戈者的设计口径是「归属中立偏杀手阵营，随杀手阵营获胜」，即**杀手中立**，与官方 `wind_yaose`（`ModRoles.java:422-428`，`setNeutrals(true).setNeutralForKiller(true)`、`canUseKiller=false`）同类。官方 `SRERole#isKiller()`（`:269`）把 `isNeutrals` / `isNeutralForKiller` 都排除，所以杀手中立不算杀手存活 → 真杀手全灭时 `tickServerGameLoop:461` 直接判 `PASSENGERS`，他即使活着、握着刀也判负。这是**官方口径，不是 bug**。
+   - 依据：全仓只有辉夜（`THKaguyaRole.java:52`）和妹红（`THMokouRole.java:23`）重写 `canIncreaseSurviving*`，理由都是「死亡后复活后仍在场」；官方也没有任何「中立 + 有刀」的角色，所以这一格官方是空的，我们按最接近的「杀手中立」处理。
+2. `TraitorTeamKillStatMixin` 新增四个 `WrapOperation`：凶手是倒戈者 → `incrementTotalCivilian/SheriffKills` 改记 `incrementTotalNeutralKills`；受害者是倒戈者 → 对应 Deaths 改记中立死亡。仍复用同一个 `XIAOYU_KILL_STACK` 调用栈（嵌套 `killPlayer` 安全）。
+3. `AddonRoles.clearRoundState` 显式调 `HuangRoleData#clearBloodTargets()`（原来是没人调用的死方法），给「开局名额」加一道保险。
+4. `Traitors.registerJoinSync` 改成**空表也发包**：客户端整表替换，重连时不留上一局名单。
+5. `Traitors` 类注释按现行为重写（旧列表还写着 12-03 已删掉的注入，属于文档漂移）。
+
+6. **芙兰/幽魂的存活统计**（2026-12-09 17:52 用户选「第 3 档」）：新增 `mixin\TraitorLastStandCountMixin.java`，`@WrapOperation` 只作用于 `GhostPlayerComponent#checkLastStand` / `#checkFuranLastStand` 里的 `SREGameWorldComponent#getRole(UUID)` 调用——倒戈者返回 `null`，循环的 `if (role == null) continue` 让他两边都不算。不碰胜负判定、不碰其他角色、不碰网络包。
+   - 为什么是 addon 侧兜底而不是等上游：上游那两个方法读的是**角色对象**上的 `isInnocent()`，对象全服共享，没法区分「同一张卡、不同阵营」的玩家；`require = 0` 让上游重命名/挪方法时静默失效而不崩客户端。
+   - 上游建议改法（已写进给上游的 issue 草稿）：`:163`/`:197` 的 `role.isInnocent()` 换成 `gameWorld.canIncreaseSurvivingInnocents(p)`，`:198` 的 `role.canUseKiller()` 换成 `canIncreaseSurvivingKillers(sp)`，其余两个条件保留。上游合了之后**删掉这个 Mixin 即可**，两边算出来一样。
+
+**不改**：黑灯受众。`SREWorldBlackoutComponent.java:118` 仍按角色对象判（`!canUseKiller() && !isNeutralForKiller() && !canIgnoreBlackout`），用户实测「关灯后倒戈者实际不受影响」，动它风险大于收益。
+
+**验证**：`.\gradlew.bat build --no-daemon` → `62/63 checks passed, 0 failed, 1 skipped`；产物 `build\libs\xiaoyu-1.1.0.jar` 2,892,499 字节（2026-12-09 17:53，SHA256 `A9D922D5…`），`javap` 确认 `xiaoyu$skipTraitorInLastStandCount` 在包内、注解 `target` 指向 `SREGameWorldComponent#getRole(UUID)`。**未实机**，需确认：① 只剩倒戈者 + 1 平民时**立刻判好人胜**（官方杀手中立口径）；② 真杀手还在时他杀掉最后一名平民 → 杀手胜、他记中立胜；③ 他被杀 → 好人胜；④ 统计面板里他的击杀/死亡落在中立栏；⑤ 真平民死光时芙兰背水一战/幽魂读秒能正常触发。
+
+---
+
 ## 12. 酒狐 `xiaoyu:jiuhu`（2026-11-29 第一～三阶段落地）
 
 设计定稿：`docs\jiuhu-design.md`（470 行，22 项决策 + 台词表 + 授权说明）。本节只记**实现落点与踩到的坑**。
@@ -4063,7 +4088,7 @@ public static boolean isBanned(Entity entity) {
 - 校验：`build --no-daemon` → `RESULT: 62/63 checks passed, 0 failed, 1 skipped`，19 个单测全绿。产物 `build\libs\xiaoyu-1.1.0.jar` **2,888,250 字节 / `88116507`**，已复制 `dist\xiaoyu-1.1.0.jar`。
 - 给上游的缺陷清单：`docs/HANDOFF-2026-12-06-upstream.md`（芙兰背水一战的双口径、`setNeutralForKiller` 副作用、结算分栏语义、`NoSuchMethodError` 兼容、原版一键一绑定提示）。
 - 部署前提（未做）：整合包需先升到 `star_rail_express 5.0.0` + `habitrain_core 2.1.x`，并**删掉整合包里独立的 `geckolib-fabric-*.jar`**（1.1.0 已内嵌 GeckoLib，同 id 会拒载）；服端 jar 同样待停服后上传。
-- 芙兰（倒戈者按角色对象计数导致背水一战不触发）**不在本工程修**：官方 mod 由另一位在管，已交由他们改上游。
+- 芙兰（倒戈者按角色对象计数导致背水一战不触发）：**上游修法已定、issue 草稿已备**（见 §11.23 第 6 条）；本工程先用 `TraitorLastStandCountMixin` 做局部兜底（只作用于那两个计数方法），上游合了之后删掉即可。
 
 ## 13. 版本库与同步规则（2026-12-07）
 

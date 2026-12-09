@@ -43,6 +43,7 @@ import net.xiaoyu.addon.role.behavior.InheritedSkills;
 import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
 import net.xiaoyu.addon.role.config.AddonSpawnInfoConfig;
 import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
+import net.xiaoyu.addon.role.state.HuangRoleData;
 /**
  * 附属模组角色（职业）注册中心。
  *
@@ -716,7 +717,8 @@ public final class AddonRoles {
      * 清除本局的临时状态（对局结束时由全局 tick 调用）：
      * <ol>
      * <li>被动【鱼跃龙门】的跳跃效果 —— 保证对局结束后不残留；</li>
-     * <li>觉醒技【长虹贯日】的剩余时间 —— 避免觉醒状态残留到下一局。</li>
+     * <li>觉醒技【长虹贯日】的剩余时间 —— 避免觉醒状态残留到下一局；</li>
+     * <li>万业真血的名额名单（{@link HuangRoleData#clearBloodTargets()}）—— 开局必擦，防旧名单串局。</li>
      * </ol>
      *
      * @return 是否真的清掉了东西
@@ -751,6 +753,15 @@ public final class AddonRoles {
         }
 
         if (CAST_AT.remove(player.getUUID()) != null) {
+            changed = true;
+        }
+
+        // 万业真血的「一局两次」名额（HuangRoleData#bloodTargets）：正常换局时官方会整本重建
+        // 职业数据，这里再显式清一次，防止回放倒带 / 数据未重建等路径把旧名单带进新一局
+        // （2026-12-09 自检发现的死方法，清空即同步，空表不会发包）。
+        HuangRoleData huang = RoleData.getNullable(HuangRoleData.class, player);
+        if (huang != null && huang.getBloodUsed() > 0) {
+            huang.clearBloodTargets();
             changed = true;
         }
 
