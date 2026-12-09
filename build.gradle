@@ -54,7 +54,7 @@ dependencies {
     compileOnly files("libs/voicechat-api-2.6.0.jar")
 
     // 哈比列车核心（habitrain_core >= 2.0.40）：角色扩展 API v2 + 效果归属 + 回滚事件
-    modImplementation files("libs/habitrain_core-2.1.0.jar")
+    modImplementation files("libs/habitrain_core-2.1.2.jar")
 
     // GeckoLib：本地离线 JAR，对齐服务端 geckolib-fabric-1.21.1-4.9.2.jar
     modImplementation files("libs/geckolib-fabric-${project.minecraft_version}-${project.geckolib_version}.jar")
