@@ -55,6 +55,14 @@ public class JiuhuRoleData extends SimpleRoleData {
     /** 我的墓碑实体 UUID（{@code null} = 没有墓碑）。 */
     private UUID tombstone;
     /**
+     * 本局是否已经被主人复活过（2026-12-10 用户定案：一局只能被复活一次）。
+     *
+     * <p>为什么记在角色数据里而不是墓碑实体上：墓碑在复活成功时就被 {@code discard}，
+     * 第二次死亡要重新生成墓碑，需要一个活到对局结束的标记来判断「还能不能给墓碑」。
+     * 换主人**不重置**——同一只酒狐一局只给一次机会，否则「换主人 = 白嫖第二次」。
+     */
+    private boolean revived;
+    /**
      * 开局初始化（清背包/清金币/播登场台词）是否已经做过。
      *
      * <p>为什么要有这个标记：`ModdedRoleAssigned` 在某些管线里会对同一个玩家触发多次
@@ -171,6 +179,15 @@ public class JiuhuRoleData extends SimpleRoleData {
         this.tombstone = value;
     }
 
+    /** 本局是否已经被复活过（一局一次，见字段注释）。 */
+    public boolean isRevived() {
+        return revived;
+    }
+
+    public void setRevived(boolean value) {
+        this.revived = value;
+    }
+
     public boolean isInitialized() {
         return initialized;
     }
@@ -198,6 +215,7 @@ public class JiuhuRoleData extends SimpleRoleData {
         tombstone = null;
         initialized = false;
         lastLineKey = "";
+        revived = false;
         clearBoard();
         boardCdUntil = 0L;
         winCdUntil = 0L;
@@ -271,6 +289,7 @@ public class JiuhuRoleData extends SimpleRoleData {
         if (tombstone != null) {
             tag.putUUID("JhTomb", tombstone);
         }
+        tag.putBoolean("JhRevived", revived);
         ListTag fed = new ListTag();
         for (UUID id : fedBy) {
             fed.add(NbtUtils.createUUID(id));
@@ -296,6 +315,7 @@ public class JiuhuRoleData extends SimpleRoleData {
         this.initialized = tag.getBoolean("JhInit");
         this.lastLineKey = tag.getString("JhLast");
         this.tombstone = tag.contains("JhTomb") ? tag.getUUID("JhTomb") : null;
+        this.revived = tag.getBoolean("JhRevived");
         this.fedBy.clear();
         ListTag fed = tag.getList("JhFed", Tag.TAG_INT_ARRAY);
         for (int i = 0; i < fed.size(); i++) {

@@ -204,14 +204,14 @@ NEED_PLAYER_COUNT = 8;
     → 若 victim 是酒狐:
         1) 移除该玩家留下的 PlayerBodyEntity（遍历 level，getPlayerUuid()==victim）
         2) 清空 victim 背包 + 金币（D1）
-        3) if (master 存在 && favorability >= 1):
+        3) if (master 存在 && favorability >= 1 && !data.isRevived()):
              spawn JiuhuTombstoneEntity 于死亡点，存 masterUUID / 酒狐UUID
              data.tombstone = 实体 UUID
              DeathPenaltyComponent.KEY.get(victim)
                  .setPenaltyWithCameraLimit(-1, tombstone, true)
              → 视角锁定墓碑 + 禁移动 + 禁聊天 + 看不到身份
            else:
-             不留墓碑（Lv0 / 无主人 → 真死，D 规则）
+             不留墓碑（Lv0 / 无主人 / **已经复活过一次** → 真死，D 规则）
 ```
 
 - `setPenaltyWithCameraLimit(-1, entity, true)`：`-1` = 永久，`morePenalty=true`；
@@ -219,7 +219,11 @@ NEED_PLAYER_COUNT = 8;
   并让客户端 `OnRenderRoleName.RENDER_ALL` 返回 FALSE（看不到身份）。
 - `chatEnabled` 会被同步成 `false` → **墓碑期间不能聊天**（小鱼确认这是设计）。
 
-### 6.3 复活（只认主人右键）
+### 6.3 复活（只认主人右键，**一局一次**）
+
+> 2026-12-10 用户定案：一局里最多被复活一次。第 2 次死亡不再生成墓碑（`JiuhuRoleData#isRevived()`，
+> `onFoxDeath` 的 `canTomb` 会判 `!isRevived()`）；换主人不重置；处决/会议的 `forceKill` 同样占这次数。
+> 第 2 次死亡会给主人 actionbar 提示 `message.xiaoyu.jiuhu.revive_used`。
 
 - `UseEntityCallback`：目标是我（酒狐）的墓碑实体 + 右键者是墓碑的 `masterUUID`：
   1. 校验主人活着、`san` 够扣（见下）；

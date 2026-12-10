@@ -669,6 +669,8 @@ public final class JiuhuMechanics {
         boolean canTomb = data != null
                 && data.hasMaster()
                 && data.getFavorability() >= 1
+                // 2026-12-10 用户定案：一局只能被复活一次，复活过的第二次死亡不再给墓碑
+                && !data.isRevived()
                 && round != null && GameUtils.isGameRunning(level);
 
         if (canTomb) {
@@ -694,6 +696,15 @@ public final class JiuhuMechanics {
             }
         }
         JiuhuLines.speak(fox, "death");
+
+        // 已经用掉唯一一次复活机会：明确告诉主人「救不回来了」，免得他满地图找墓碑
+        if (data != null && data.hasMaster() && data.isRevived() && level.getServer() != null) {
+            ServerPlayer master = level.getServer().getPlayerList().getPlayer(data.getMaster());
+            if (master != null) {
+                master.displayClientMessage(Component.translatable(
+                        "message.xiaoyu.jiuhu.revive_used", fox.getName().getString()), true);
+            }
+        }
     }
 
     /** 移除该玩家的尸体（官方在死亡点生成的 {@link PlayerBodyEntity}）。 */
@@ -773,6 +784,7 @@ public final class JiuhuMechanics {
             shop.sync();
         }
         data.setTombstone(null);
+        data.setRevived(true);
         data.sync();
         ACTIVE_TOMBS.remove(fox.getUUID());
         INVALIDATED_TOMBS.add(tomb.getUUID());

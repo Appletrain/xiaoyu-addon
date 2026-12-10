@@ -3999,7 +3999,7 @@ public static boolean isBanned(Entity entity) {
 - 棋盘渲染先用 `RenderType.debugQuads()` 手画（无贴图、无 geckolib）；`getRenderShape` 必须 `INVISIBLE`，否则原版会拿 `models/block` 去烘方块模型。
 - 台词气泡靠客户端 mod `talkbubbles` 从聊天消息里解析玩家名，所以 `JiuhuLines.speak` 只广播 `Component.literal(玩家名 + " ")` + 翻译键，**不要自建头顶渲染**。
 - 好感 6 次喂食：喂食者 1 次 → Lv0（只能被选成主人）；主人再喂 5 次 → Lv1..5。喂错种类只扣**主人**好感，最低 Lv1。
-- 复活消耗：主人 SAN 变 1/9（`mood.setMood(mood.getMood()/9f)`）+ 清主人全部物品（含钥匙信件）+ 金币清零；酒狐自己不清。
+- 复活消耗：主人 SAN 变 1/9（`mood.setMood(mood.getMood()/9f)`）+ 清主人全部物品（含钥匙信件）+ 金币清零；酒狐自己不清。**一局只能被复活一次**（2026-12-10 用户定案）：复活成功置 `JiuhuRoleData.revived`，第二次死亡 `onFoxDeath` 的 `canTomb` 判 `!isRevived()` → 不再生成墓碑，只给主人一条 actionbar `message.xiaoyu.jiuhu.revive_used`；换主人不重置，处决/会议的 `forceKill` 也占这次数。校验器有 `B06` 断言防回退。
 
 **踩坑**
 

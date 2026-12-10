@@ -273,6 +273,11 @@ def main() -> int:
 
     jiuhu_mech = code("src/main/java/net/xiaoyu/addon/role/JiuhuMechanics.java")
     v.check("B05: JiuhuMechanics supports MatchRestStateApi on tryRevive", "MatchRestStateApi" in jiuhu_mech)
+    # 2026-12-10 用户定案：一局只能被复活一次 —— 复活成功置位，第二次死亡不再发墓碑。
+    # 这条断言防的是「以后有人把条件/置位删掉，又变回无限复活」。
+    v.check("B06: Jiuhu revive is limited to once per round",
+            "!data.isRevived()" in jiuhu_mech and "data.setRevived(true)" in jiuhu_mech,
+            "revived guard or flag write removed from JiuhuMechanics")
     v.check("I09: JiuhuMechanics transforms via RoleChangeApi", "RoleChangeApi.instance().transform" in jiuhu_mech)
 
     taiyuan = code("src/main/java/net/xiaoyu/addon/role/TaiyuanMechanics.java")
