@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
@@ -31,13 +32,17 @@ public abstract class JiuhuTaskBiasMixin {
     private static final float XIAOYU$CONSUME_CHANCE = 0.5F;
 
     @Shadow
+    @Final
     private Map<SREPlayerTaskComponent.Task, SREPlayerTaskComponent.TrainTask> tasks;
 
     @Shadow
-    private Set<String> disabledTasks;
+    @Final
+    private Player player;
 
     @Shadow
-    private Player player;
+    private Set<String> getDisabledTasks() {
+        throw new AssertionError();
+    }
 
     @Shadow
     private SREPlayerTaskComponent.TrainTask createTaskInstance(SREPlayerTaskComponent.Task task) {
@@ -53,6 +58,7 @@ public abstract class JiuhuTaskBiasMixin {
             return;
         }
         // 已经在做的任务不会再刷（官方同样跳过），被禁用的也要跳过
+        Set<String> disabledTasks = getDisabledTasks();
         boolean eatFree = !tasks.containsKey(SREPlayerTaskComponent.Task.EAT)
                 && (disabledTasks == null || !disabledTasks.contains(SREPlayerTaskComponent.Task.EAT.name()));
         boolean drinkFree = !tasks.containsKey(SREPlayerTaskComponent.Task.DRINK)

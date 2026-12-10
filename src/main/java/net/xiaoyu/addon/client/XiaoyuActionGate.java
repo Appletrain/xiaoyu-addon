@@ -82,9 +82,9 @@ public final class XiaoyuActionGate {
         return isItemBlocked(null);
     }
 
-    /** 是不是烟雾弹（源 Mod 的两种烟雾弹都算）。 */
+    /** 是不是烟雾弹。 */
     private static boolean isSmoke(ItemStack stack) {
         return stack != null && !stack.isEmpty()
-                && (stack.is(ModItems.SMOKE_GRENADE) || stack.is(ModItems.SMOKE_PELLET));
+                && stack.is(ModItems.SMOKE_GRENADE);
     }
 }

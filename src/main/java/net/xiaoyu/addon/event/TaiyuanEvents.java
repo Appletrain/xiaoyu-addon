@@ -282,8 +282,7 @@ public final class TaiyuanEvents {
             if (data == null) {
                 return net.minecraft.world.InteractionResultHolder.pass(sp.getItemInHand(hand));
             }
-            boolean smoke = sp.getItemInHand(hand).is(org.agmas.noellesroles.init.ModItems.SMOKE_GRENADE)
-                    || sp.getItemInHand(hand).is(org.agmas.noellesroles.init.ModItems.SMOKE_PELLET);
+            boolean smoke = sp.getItemInHand(hand).is(org.agmas.noellesroles.init.ModItems.SMOKE_GRENADE);
             boolean block = switch (data.getState()) {
                 case POSSESSING, GHOST, GHOST_HOLD -> true;
                 case REALM, REALM_LOCK -> !smoke;
