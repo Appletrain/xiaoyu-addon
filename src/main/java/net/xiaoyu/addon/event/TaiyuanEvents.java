@@ -282,6 +282,8 @@ public final class TaiyuanEvents {
             if (data == null) {
                 return net.minecraft.world.InteractionResultHolder.pass(sp.getItemInHand(hand));
             }
+            // 里世界只放行通用烟雾弹：2026-12-10 上游删了 SMOKE_PELLET；
+            // 幽鹭的 YOULU_SMOKE 是角色技能道具，用户定案「不算烟雾弹」，不放行
             boolean smoke = sp.getItemInHand(hand).is(org.agmas.noellesroles.init.ModItems.SMOKE_GRENADE);
             boolean block = switch (data.getState()) {
                 case POSSESSING, GHOST, GHOST_HOLD -> true;

@@ -4090,12 +4090,21 @@ public static boolean isBanned(Entity entity) {
 - 部署前提（未做）：整合包需先升到 `star_rail_express 5.0.0` + `habitrain_core 2.1.x`，并**删掉整合包里独立的 `geckolib-fabric-*.jar`**（1.1.0 已内嵌 GeckoLib，同 id 会拒载）；服端 jar 同样待停服后上传。
 - 芙兰（倒戈者按角色对象计数导致背水一战不触发）：**上游修法已定、issue 草稿已备**（见 §11.23 第 6 条）；本工程先用 `TraitorLastStandCountMixin` 做局部兜底（只作用于那两个计数方法），上游合了之后删掉即可。
 
+## 2026-12-10 上游 12-10 重构适配（Mike 补丁 + 基线重建）
+
+- **上游改了什么**：`StarRail-Express` 12-10 大重构（上游 `1a7b407`）删掉了 `ModItems.SMOKE_PELLET`；把 `SREPlayerTaskComponent` 的 `disabledTasks` 字段改成私有方法 `getDisabledTasks()`（`SREPlayerTaskComponent.java:284`），`player` / `tasks` 变成 `final`。本工程因此编译期直接断（`cannot find symbol` / `Shadow field was not located`）。
+- **Mike 的适配补丁 `d35a9a9`**（2026-12-10 15:33，已合进 `main`）：`XiaoyuActionGate` / `TaiyuanEvents` 删掉 `SMOKE_PELLET` 两处引用；`JiuhuTaskBiasMixin` 的 `@Shadow` 从字段改成方法 `getDisabledTasks()`，并给 `player` / `tasks` 加 `@Final`。本工程不需要再动这些点。
+- **基线重建**：SRE `1a7b407` → `star_rail_express-5.0.0.jar` **13,642,499 字节**；core `335b57e` → `habitrain_core-2.1.2.jar` **12,926,268 字节**（比 12-08 的 12,652,920 涨 1.7MB，新增乘客名册 / 角色档案 GUI）。两个 jar 替换进 `libs\` 后 `build --no-daemon` = `62/63 checks passed, 0 failed, 1 skipped`。
+- **里世界道具口径（2026-12-10 用户定案）**：里世界只放行通用烟雾弹 `SMOKE_GRENADE`；幽鹭的 `YOULU_SMOKE` 是角色技能道具，**不算烟雾弹、不放行**。这条只作用于太渊——`XiaoyuActionGate.isItemBlocked`（客户端）和 `TaiyuanEvents` 的 UseItem 回调（服务端 `TaiyuanEvents.java:285`）都先判太渊身份/状态，其它角色直接 `pass`，进里世界也不受影响。
+- **本机构建环境补充**：`verify`（第 1 层校验）需要 Python 3，而这台机器 PATH 里的 `python.exe` 是 Microsoft Store 的占位符（跑起来只弹商店）。2026-12-10 起用 `tools\python-path.txt`（一行绝对路径，已加 `.gitignore`）指向随 DSH 自带的 Python 3.12.14：`C:\Users\yvjingyuan\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`；换机器时删掉该文件、改设 `XIAOYU_PYTHON` 或装 Python 3 即可。
+- **交付**：产物 `build\libs\xiaoyu-1.1.0.jar` **2,892,536 字节 / `FACE87DF578E8427F75204B1FA80AED53B3822357DBDF8C895E44720A5FA42AA`**（2026-12-10 18:03 重编），已复制 `dist\`；整合包与服端待「游戏退出 / 服务器停机」后替换。
+
 ## 13. 版本库与同步规则（2026-12-07）
 
 - **云端权威**：`Appletrain/xiaoyu-addon`（本工程）、`Appletrain/pifu-mod`（皮肤包），均为私有仓库。
 - **动手前先同步**（硬性）：
   1. `git pull --ff-only`，确认在 `Appletrain/*` 的最新 `main`；
-  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `8e97218`）与 `libs\` 里的 jar 版本，别拿老基线开发；
+  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `1a7b407`）与 `libs\` 里的 jar 版本，别拿老基线开发；
   3. 基线不一致就先换 jar、`build --no-daemon` 全绿、提交，再写需求。
 - **每次交付都推云端，但推送要先经小鱼同意**：`commit` → 征得同意 → `push main` → 打 tag → 再征得同意 → `push tag`。AI Agent **不得自行 push**，没同意就只留本地提交。
-- **当前基线**：SRE `5.0.0` / core `2.1.0`（编译）/ `2.1.2`（运行）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
+- **当前基线**：SRE `5.0.0`（提交 `1a7b407`，jar 13,642,499 字节）/ core `2.1.0`（编译）/ `2.1.2`（运行，提交 `335b57e`，jar 12,926,268 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。

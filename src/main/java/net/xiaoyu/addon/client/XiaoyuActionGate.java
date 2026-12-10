@@ -25,7 +25,11 @@ import org.agmas.noellesroles.init.ModItems;
  * </ul>
  *
  * <p><b>例外：烟雾弹</b> —— 用户 2026-10-20 定案「里世界可以用烟雾弹」，
- * 所以里世界状态下**手里是烟雾弹时放行**（`SMOKE_GRENADE` / `SMOKE_PELLET`）。
+ * 所以里世界状态下**手里是通用烟雾弹 {@code SMOKE_GRENADE} 时放行**。
+ * <p>2026-12-10 上游删掉了 {@code SMOKE_PELLET}；幽鹭的 {@code YOULU_SMOKE} 是角色技能道具，
+ * 用户 2026-12-10 明确「不算烟雾弹」，所以不放行。
+ * <p>本类只对太渊生效：其它角色没有 {@code TaiyuanRoleData}，方法直接返回 {@code false}，
+ * 其它角色进里世界（或任何状态）的背包/攻击行为不受这里影响。
  */
 public final class XiaoyuActionGate {
 

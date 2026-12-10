@@ -265,7 +265,7 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
    - 官方 SRE / core：对照 `libs\` 里的 jar 与整合包/服端实际版本；官方出新 jar 先换 `libs\` 并构建通过。
 3. 基线不一致时**先升级基线再写需求**：换 jar → `build --no-daemon` 全绿 → 提交 → 再动代码。
 
-**当前基线（2026-12-07）**：SRE `5.0.0`、core `2.1.0`（编译）/ `2.1.2`（运行）、GeckoLib `4.9.2`；主 mod 基线提交 `8e97218`。
+**当前基线（2026-12-10）**：SRE `5.0.0`（提交 `1a7b407`）、core `2.1.0`（编译）/ `2.1.2`（运行，提交 `335b57e`）、GeckoLib `4.9.2`；主 mod 基线提交 `1a7b407`。
 
 ### 10.2 交付要推云端，但推送必须先经小鱼同意
 
