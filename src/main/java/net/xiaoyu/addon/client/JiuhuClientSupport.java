@@ -14,14 +14,18 @@ public final class JiuhuClientSupport {
     private JiuhuClientSupport() {
     }
 
-    /** 本地玩家是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */
-    public static boolean isLocalPlayerJiuhu() {
-        var self = Minecraft.getInstance().player;
-        if (self == null || SREClient.gameComponent == null) {
+    /** 任意玩家在客户端视角下是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */
+    public static boolean isJiuhu(net.minecraft.world.entity.player.Player player) {
+        if (player == null || SREClient.gameComponent == null) {
             return false;
         }
-        var role = SREClient.gameComponent.getRole(self);
+        var role = SREClient.gameComponent.getRole(player);
         return role != null && JiuhuRoles.JIUHU_ID.equals(role.identifier());
+    }
+
+    /** 本地玩家是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */
+    public static boolean isLocalPlayerJiuhu() {
+        return isJiuhu(Minecraft.getInstance().player);
     }
 
     /** 本地玩家的酒狐数据（已同步到客户端），拿不到返回 null。 */

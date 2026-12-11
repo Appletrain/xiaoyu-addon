@@ -37,6 +37,7 @@ public class XiaoyuAddonClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        net.xiaoyu.addon.role.catalog.JiuhuRoles.setClientChecker(JiuhuClientSupport::isJiuhu);
         // ⚠️ 两把弓都要注册：1.21.1 的 pulling / pull 是**逐个物品**的，
         //    漏了加强版 → 它拉弓时永远停在静止模型。
         registerBowDrawProperties(AddonItems.CHANGHONG_BOW);

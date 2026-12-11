@@ -314,9 +314,16 @@ public final class TaiyuanEvents {
                     if (data == null) {
                         return;
                     }
-                    // 只能在「正常 / 已附身」时发起（切换 = 重新附身）
-                    if (data.getState() != TaiyuanRoleData.State.NORMAL
-                            && data.getState() != TaiyuanRoleData.State.POSSESSING) {
+                    // 只能在「正常 / 已附身」时发起（切换 = 重新附身）；禁止真死旁观者借附身自我复活
+                    if (data.getState() == TaiyuanRoleData.State.NORMAL) {
+                        if (!GameUtils.isPlayerAliveAndSurvival(sender) || sender.isSpectator()) {
+                            return;
+                        }
+                    } else if (data.getState() == TaiyuanRoleData.State.POSSESSING) {
+                        if (sender.isSpectator() && !TaiyuanMechanics.isPossessionSpectator(sender)) {
+                            return;
+                        }
+                    } else {
                         return;
                     }
                     if (data.getState() == TaiyuanRoleData.State.POSSESSING
@@ -363,6 +370,9 @@ public final class TaiyuanEvents {
                     }
                     TaiyuanRoleData data = TaiyuanRoles.data(sender);
                     if (data == null) {
+                        return;
+                    }
+                    if (sender.isSpectator() && !TaiyuanMechanics.isPossessionSpectator(sender)) {
                         return;
                     }
                     TaiyuanMechanics.handleDetachRequest(sender, data, payload.action());

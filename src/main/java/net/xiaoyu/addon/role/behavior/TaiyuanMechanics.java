@@ -143,8 +143,24 @@ public final class TaiyuanMechanics {
      *
      * @return 是否成功
      */
+    /** 玩家是否处于太渊合法附身导致的旁观态（区别于真死旁观）。 */
+    public static boolean isPossessionSpectator(ServerPlayer player) {
+        return player != null && SPECTATOR_GRANTED.contains(player.getUUID());
+    }
+
     public static boolean possess(ServerPlayer player, ServerPlayer host, TaiyuanRoleData data) {
         if (player == null || host == null || player == host || data == null) {
+            return false;
+        }
+        if (data.getState() == TaiyuanRoleData.State.NORMAL) {
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || player.isSpectator()) {
+                return false;
+            }
+        } else if (data.getState() == TaiyuanRoleData.State.POSSESSING) {
+            if (player.isSpectator() && !SPECTATOR_GRANTED.contains(player.getUUID())) {
+                return false;
+            }
+        } else {
             return false;
         }
         if (AddonRoundCleanup.roundId(player.serverLevel()) == null
@@ -195,7 +211,9 @@ public final class TaiyuanMechanics {
         applyHeldBody(player, host, 20 * 120, false);
         // 伪旁观第二层：缩小体型（阿蒙同款，SCALE × 0.45），命中箱跟着变小，刀枪更难选中本体。
         shrinkForPossession(player);
-        SPECTATOR_GRANTED.add(player.getUUID());
+        if (player.gameMode.getGameModeForPlayer() != net.minecraft.world.level.GameType.SPECTATOR) {
+            SPECTATOR_GRANTED.add(player.getUUID());
+        }
         player.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);
         net.xiaoyu.addon.compat.VoiceGroupCompat.leaveGroup(player);
 
@@ -602,6 +620,7 @@ public final class TaiyuanMechanics {
         if (data != null) {
             releasePossessionMap(player, data);
             data.setPossessTarget(null);
+            data.getMarks().clear();
             data.setState(TaiyuanRoleData.State.NORMAL, 0);
             data.sync();
         } else {

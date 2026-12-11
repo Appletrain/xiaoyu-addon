@@ -379,6 +379,7 @@ public final class AddonRoles {
                 // ---------- 兼容性：金币可见（⚠️ 不要加 specialMapRole，见类注释第 3 条） ----------
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
+                        .canBeRandomed(false)
                         .build())
                 // ---------- 可见性：不给 canUseInstinct（2026-11-09 用户定案：觉醒期才解锁本能） ----------
                 // ---------- 冲刺 / 计时（对齐警长阵营：false） ----------

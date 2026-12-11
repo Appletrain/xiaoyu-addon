@@ -100,7 +100,7 @@ public final class TaiyuanRoles {
                 // ---------- 兼容性 ----------
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
-                        .canBeRandomed()
+                        .canBeRandomed(false)
                         .build())
                 // ---------- 可见性：instinct 夜视 + 能看到杀手同伙 ----------
                 .visibility(RoleVisibilityProfile.builder()

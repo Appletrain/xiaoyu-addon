@@ -69,7 +69,7 @@ public final class JiuhuFoxRenderSupport {
      * 晚一个 tick 而让刚变成酒狐的玩家闪一下原版模型。
      */
     public static boolean isJiuhu(AbstractClientPlayer player) {
-        return JiuhuRoles.isJiuhuClient(player);
+        return JiuhuClientSupport.isJiuhu(player);
     }
 
     /**
@@ -83,7 +83,7 @@ public final class JiuhuFoxRenderSupport {
         if (minecraft.level != null) {
             java.util.Set<UUID> aliveFoxIds = FOXES.isEmpty() ? null : new java.util.HashSet<>();
             for (Player player : minecraft.level.players()) {
-                if (JiuhuRoles.isJiuhuClient(player)) {
+                if (JiuhuClientSupport.isJiuhu(player)) {
                     present = true;
                     if (aliveFoxIds != null) {
                         aliveFoxIds.add(player.getUUID());

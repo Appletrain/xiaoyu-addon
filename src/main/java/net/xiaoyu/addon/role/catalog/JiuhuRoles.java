@@ -108,6 +108,7 @@ public final class JiuhuRoles {
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
+                        .canBeRandomed(false)
                         .build())
                 .maxSprintTime(TMMRoles.CIVILIAN_MAX_SPRINT_TICKS)
                 .canSeeTime(false)
@@ -170,18 +171,18 @@ public final class JiuhuRoles {
         return isJiuhu(SREGameWorldComponent.KEY.get(player.level()), player);
     }
 
+    private static volatile java.util.function.Predicate<Player> clientChecker = p -> false;
+
+    /** 由客户端入口注入酒狐判定，避免 common 类直接引用 {@code SREClient}。 */
+    public static void setClientChecker(java.util.function.Predicate<Player> checker) {
+        clientChecker = checker != null ? checker : p -> false;
+    }
+
     /**
      * 客户端判断「这个玩家是不是酒狐」，**不做本层有没有酒狐的早退**。
-     *
-     * <p>给两处用：① {@link #isJiuhu(Player)} 早退通过之后的真正判断；
-     * ② 缓存刷新自己（{@code tickPresence}）——它不能用带早退的版本，否则永远刷不出 true。
      */
     public static boolean isJiuhuClient(Player player) {
-        if (player == null || io.wifi.starrailexpress.client.SREClient.gameComponent == null) {
-            return false;
-        }
-        SRERole role = io.wifi.starrailexpress.client.SREClient.gameComponent.getRole(player);
-        return role != null && JIUHU_ID.equals(role.identifier());
+        return player != null && clientChecker.test(player);
     }
 
     /** 客户端每 tick 刷新「本层有没有酒狐」，见 {@link #clientHasFox}。 */

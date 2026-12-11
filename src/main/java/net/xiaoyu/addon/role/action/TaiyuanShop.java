@@ -68,7 +68,12 @@ public final class TaiyuanShop {
                 ShopEntry.Type.TOOL));
         // ⑤ 停电（黑灯）—— 放最后，面板里在最右边
         result.add(new ShopEntry(TMMItems.BLACKOUT.getDefaultInstance(), PRICE_BLACKOUT,
-                ShopEntry.Type.TOOL));
+                ShopEntry.Type.TOOL) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                return io.wifi.starrailexpress.cca.SREPlayerShopComponent.useBlackout(player);
+            }
+        });
         return result;
     }
 

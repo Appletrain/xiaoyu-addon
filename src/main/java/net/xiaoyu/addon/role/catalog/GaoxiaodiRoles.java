@@ -138,6 +138,8 @@ public final class GaoxiaodiRoles {
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
+                        .canBeRandomed(false)
+                        .canBeSelfSelected(false)
                         .build())
                 // 2026-11-09：不移交本能能力。警长阵营本身没有透视（SRERole 默认 canUseInstinct = canUseKiller），
                 // 之前这里开过 canUseInstinct，等于白送他一套杀手直觉，按用户要求去掉。

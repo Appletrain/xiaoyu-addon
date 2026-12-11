@@ -123,6 +123,9 @@ public final class HuangRoles {
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
+                        .canBeRandomed(false)
+                        .hiddenForRotation(true)
+                        .canBeSelfSelected(false)
                         .build())
                 // 继承之力：万业真血拉起他时按原职业「解锁」一项技能（门禁在 InheritedSkills）
                 .skills(HuangThrallSkills.skillSpecs()
@@ -175,6 +178,7 @@ public final class HuangRoles {
                         .build())
                 .compatibility(RoleCompatibilityProfile.builder()
                         .canSeeCoin()
+                        .canBeRandomed(false)
                         .build())
                 .visibility(RoleVisibilityProfile.builder()
                         .canUseInstinct()
