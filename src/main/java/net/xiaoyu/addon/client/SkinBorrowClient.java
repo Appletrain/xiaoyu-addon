@@ -31,7 +31,7 @@ public final class SkinBorrowClient {
                         if (!player.getUUID().equals(payload.target())) {
                             continue;
                         }
-                        SkinSplitPersonalityComponent.KEY.maybeGet(player)
+                        SkinSplitPersonalityComponent.KEY.maybePeek(player)
                                 .ifPresent(SkinSplitPersonalityComponent::clear);
                         XiaoyuAddon.LOGGER.info("[太渊上卿] 客户端清除借皮: {}",
                                 player.getName().getString());
