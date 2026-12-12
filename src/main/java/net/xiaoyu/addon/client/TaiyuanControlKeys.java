@@ -7,6 +7,7 @@ import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
+import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.mixin.client.KeyMappingAccessor;
 import net.xiaoyu.addon.network.TaiyuanDetachC2S;
 import net.xiaoyu.addon.role.state.TaiyuanRoleData;
@@ -108,9 +109,18 @@ public final class TaiyuanControlKeys {
         if (abilityPressed || exitKeyPressed) {
             // 交 ACTION.Auto：客户端状态可能还停在 NORMAL，服务端才是唯一权威。
             // 用 4 tick 去抖，避免同一次连按在网络往返前重复发同一条包。
-            if (client.level != null && client.level.getGameTime() - lastAutoTick >= 4) {
-                lastAutoTick = client.level.getGameTime();
+            //
+            // 注意：lastAutoTick 的初值是 Long.MIN_VALUE，直接用它参与相减会溢出成
+            // 负数（now - MIN_VALUE 恒 < 0），「>= 4」永远不成立 —— 这是 2026-12-12
+            // 实测「附身后按 G 一点反应都没有」的根因，所以必须先单独判哨兵值。
+            long now = client.level == null ? 0L : client.level.getGameTime();
+            boolean firstPress = lastAutoTick == Long.MIN_VALUE;
+            if (client.level != null && (firstPress || now - lastAutoTick >= 4)) {
+                lastAutoTick = now;
                 ClientPlayNetworking.send(new TaiyuanDetachC2S(TaiyuanDetachC2S.Action.AUTO));
+                XiaoyuAddon.LOGGER.info("[太渊上卿] 客户端发送脱离请求: state={} spectator={} (ability={} exitKey={})",
+                        data == null ? "unknown" : data.getState(), player.isSpectator(),
+                        abilityPressed, exitKeyPressed);
             }
         }
     }
