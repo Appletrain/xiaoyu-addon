@@ -4108,3 +4108,49 @@ public static boolean isBanned(Entity entity) {
   3. 基线不一致就先换 jar、`build --no-daemon` 全绿、提交，再写需求。
 - **每次交付都推云端，但推送要先经小鱼同意**：`commit` → 征得同意 → `push main` → 打 tag → 再征得同意 → `push tag`。AI Agent **不得自行 push**，没同意就只留本地提交。
 - **当前基线**：SRE `5.0.0`（提交 `1a7b407`，jar 13,642,499 字节）/ core `2.1.0`（编译）/ `2.1.2`（运行，提交 `335b57e`，jar 12,926,268 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
+
+### 13.1 工作区同步脚本 `sync.ps1` / `sync.sh`（2026-12-11 记录，尚未在本机使用）
+
+> 这两条是**团队工作区**（`Appletrain/appletrain-workspace`）的拉取命令，不是本工程自己的构建命令。脚本在仓库根：`sync.ps1`（Windows）/ `sync.sh`（Linux/macOS），不是每个 mod 仓库里的东西。本机目前没跑过，等小鱼决定什么时候用。
+
+**一、首次在新电脑上从零拉取（clone 工作区 + 拉齐所有子仓库）**
+
+```powershell
+# Windows PowerShell：clone 工作区 -> 进目录 -> 跑同步脚本
+git clone https://github.com/Appletrain/appletrain-workspace.git; cd appletrain-workspace; powershell -ExecutionPolicy Bypass -File .\sync.ps1
+```
+
+```bash
+# Linux / macOS
+git clone https://github.com/Appletrain/appletrain-workspace.git && cd appletrain-workspace && ./sync.sh
+```
+
+- `-ExecutionPolicy Bypass` 只是**这一次**绕过 PowerShell 的脚本执行策略（本机默认可能是 Restricted），不修改系统设置；如果你已经放行过，直接 `.\sync.ps1` 就行。
+- 脚本按 `workspace.manifest.json` 逐个 `mods/*` 克隆：目录不存在就 `git clone --branch <manifest 分支>`，所以 **`mods/xiaoyu` 也会被自动 clone**，不用单独拉。
+
+**二、日常一键更新（工作区已经存在）**
+
+```powershell
+# Windows PowerShell，在 appletrain-workspace 根目录执行
+powershell -ExecutionPolicy Bypass -File .\sync.ps1
+```
+
+```bash
+# Linux / macOS
+./sync.sh
+```
+
+**脚本实际做了什么（按 `sync.ps1` 源码，185 行）**
+
+1. **工作区自己**：工作区仓库干净才 `git pull --ff-only`；有本地改动就打印 `local edits present; skipping workspace pull` 跳过。
+2. **`-ConfigureMaven`（可选）**：用 `gh` 把 `gpr.user` / `gpr.key` 写进 `~/.gradle/gradle.properties`，供 GitHub Packages 拉依赖；本机没装 `gh` 时只提示手动配置。
+3. **第三方 jar（`shared-libs\`）**：**只在目录为空时**从 `workspace.manifest.json` 的 `vendor_release_repo` / `vendor_release_tag` 下载（先试 `gh release download`，失败回退 GitHub Releases API）。已经有 jar 就不动，**不会自动升级**。
+4. **每个子仓库**：没有 `.git` 就 clone；有未提交改动则打印 `[DIRTY-SKIP] ... has uncommitted changes; skipping pull` **直接跳过**；干净才 `fetch` + `checkout <分支>` + `pull --ff-only`。
+5. **`-Build`（可选）**：同步完接着跑 `build-all.ps1` 做 L1→L4 全量构建；不加就只拉代码、不构建。
+
+**使用前要知道的四件事**
+
+- **有本地改动的仓库会被静默跳过**（只打 `[DIRTY-SKIP]`）。我们平时 `mods/xiaoyu` 经常有没提交的改动，所以跑完要自己翻输出确认哪些仓库真的更新了，别以为「脚本跑完 = 全是最新」。
+- **只做快进**（`pull --ff-only`）：本地和远端分叉时它会失败，不会替你 merge/rebase —— 就像 2026-12-11 推送前那样，需要手动 `git fetch` + `git rebase origin/main`。
+- **会切分支**：脚本会 `checkout` 到 manifest 里的分支（一般是 `main`）；你在别的分支上做实验时别跑，否则被切走（有未提交改动时该仓库会被跳过，算是兜底）。
+- **不部署**：脚本不碰整合包、不碰远端服；部署仍然按 §3 的交付流程（游戏退出后复制、SFTP 上传前确认停机）。
