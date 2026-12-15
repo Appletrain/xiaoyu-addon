@@ -4099,6 +4099,36 @@ public static boolean isBanned(Entity entity) {
 - **本机构建环境补充**：`verify`（第 1 层校验）需要 Python 3，而这台机器 PATH 里的 `python.exe` 是 Microsoft Store 的占位符（跑起来只弹商店）。2026-12-10 起用 `tools\python-path.txt`（一行绝对路径，已加 `.gitignore`）指向随 DSH 自带的 Python 3.12.14：`C:\Users\yvjingyuan\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe`；换机器时删掉该文件、改设 `XIAOYU_PYTHON` 或装 Python 3 即可。
 - **交付**：产物 `build\libs\xiaoyu-1.1.0.jar` **2,892,536 字节 / `FACE87DF578E8427F75204B1FA80AED53B3822357DBDF8C895E44720A5FA42AA`**（2026-12-10 18:03 重编），已复制 `dist\`；整合包与服端待「游戏退出 / 服务器停机」后替换。
 
+## 2026-12-14 适配 SRE 分观察者职业视图（倒戈者名牌修复）
+
+- **根因**：SRE 12-14 更新（上游 `26e3a11`）把职业视图改成按观察者快照下发（`RoleVisibilityService.snapshot`），
+  只按角色对象判定 `own.isKillerTeam()` / `role.isVisibleKillerTeammate()`。倒戈者保留原平民职业、
+  只在 `Traitors` 里记 UUID，官方快照看不到他：杀手收不到倒戈者的 `roles/teammates`（角色名行、
+  「杀手帮凶」、头像下「杀手同伙」全没了），倒戈者自己也收不到杀手队友名单；另外 `Traitors.mark/sync`
+  之后没有触发角色视图重发。
+- **改动**：
+  - 新增 common Mixin `mixin\RoleVisibilityTraitorMixin.java`（`@Mixin(RoleVisibilityService.class)`，
+    `snapshot(ServerPlayer)` TAIL）：仅在 PLAYING 访问级别下，杀手查看者补倒戈者目标的
+    `teammates` 与可见角色；倒戈者查看者补所有杀手侧目标与倒戈者；尊重 `isHideRoleInfoWhenSeen`，
+    旁观/结算/未开始不补。
+  - `role\behavior\WanyeBloodMechanic.java`：`Traitors.mark/sync` 后补
+    `SRERoleWorldComponent.KEY.get(dead.level()).sync()`，让在线客户端立刻收到新快照。
+  - `client\YaqiPlayerHeadWidget.java`：「杀手同伙」优先读 `isVisibleTeammate(id)`（v2 队友标记），
+    保留原角色对象判断兜底。
+  - `xiaoyu.mixins.json` 注册 `RoleVisibilityTraitorMixin`。
+- **基线**：本机重建 `star-rail-express`（`26e3a11`），`libs\star_rail_express-5.0.0.jar` 换为
+  **14,077,662 字节 / `F4FC06AD4C7B7AF3F6E280022D62CB3FCA1AA8BD7C23A57FC1796D2582DE7FB6`**；
+  core 仍用 12-10 的 `habitrain_core-2.1.2.jar`（本次未重建）。
+- **验证**：`build --no-daemon` → `RESULT: 63/64 checks passed, 0 failed, 1 skipped`（BUILD SUCCESSFUL）；
+  产物 `build\libs\xiaoyu-1.1.0.jar` **2,898,148 字节 / `252E1C2588471F64B94EECBEA47863DB7FF3C851FEE4BA3B1489D26088D268DE`**，
+  已复制到工作区 `dist\xiaoyu-1.1.0.jar`。**未实机验证、未上传服端**。
+
+## 2026-12-16 重新构建团队基线并修正倒戈者职业视图
+
+- 先将 SRE 5.0.0（`26e3a11`）的开发包发布到本机 Maven，再构建 Core 2.1.2（`f12b5f0`）。本次 Core 编译和测试通过。更新本地编译依赖，验证器默认对照同工作区的 `../star-rail-express`，仍可用 `SRE_SRC_DIR` 指定其他源码目录。
+- 取代 12 月 14 日的快照尾部补写。补写直接读取原职业，绕过了官方伪装处理。现在只在官方快照的三处队友判断补充玩家的倒戈状态，由官方处理隐藏、伪装、查验与旁观权限。妖姬头像只认快照队友标记，避免把查验到的职业误当队友。
+- 增加 `RoleVisibilityContractTest`，检查快照注入点和目标条目。上线前仍需在同一 SRE 基线实测倒戈前后双向名牌、伪装、查验、旁观与重连。
+
 ## 13. 版本库与同步规则（2026-12-07）
 
 - **云端权威**：`Appletrain/xiaoyu-addon`（本工程）、`Appletrain/pifu-mod`（皮肤包），均为私有仓库。

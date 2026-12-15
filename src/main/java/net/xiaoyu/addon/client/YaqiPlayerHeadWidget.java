@@ -92,11 +92,9 @@ public class YaqiPlayerHeadWidget extends Button {
                     .withStyle(ChatFormatting.DARK_RED));
             return;
         }
-        // 杀手同伙高亮：与变形者同一份判定（ModRoles.isVisibleKillerTeammate）
+        // 查验也能看见职业，只有服务端的队友标记能确认同伙关系。
         if (SREClient.gameComponent != null
-                && SREClient.gameComponent.getRole(info.getProfile().getId()) != null
-                && org.agmas.noellesroles.role.ModRoles.isVisibleKillerTeammate(
-                        SREClient.gameComponent.getRole(info.getProfile().getId()))) {
+                && SREClient.gameComponent.isVisibleTeammate(info.getProfile().getId())) {
             setDisplayText(Component.translatable("hud.general.killer_friend")
                     .withStyle(ChatFormatting.GOLD));
             return;

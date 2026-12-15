@@ -370,6 +370,10 @@ public final class WanyeBloodMechanic {
         // 名单必须立刻同步：客户端靠它判「谁是杀手侧」（本能高亮、结算名单分栏）。
         // 不同步的话服务端内部判定是对的，但玩家屏幕上他还是好人 —— 见 TraitorListS2C / TraitorRosterClient。
         Traitors.sync(dead.getServer());
+        // SRE 5.0.0 的职业视图是按观察者快照下发的（RoleVisibilityService v2），
+        // 「谁是杀手队友」也写在这份快照里；名单变了必须让官方重发一次，否则在线的杀手/倒戈者
+        // 客户端要等下一次触发同步才会看到新倒戈者的名牌与队友标记（见 RoleVisibilityTraitorMixin）。
+        io.wifi.starrailexpress.cca.SRERoleWorldComponent.KEY.get(dead.level()).sync();
         XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 加入杀手侧（保留职业 {}）",
                 dead.getGameProfile().getName(), original.getIdentifier());
         // 对局回放的「阵营」不是现算的：GameReplayManager 在开赛时把 UUID→职业 id 存进
