@@ -111,7 +111,7 @@ tasks.register('verify', Exec) {
     description = 'Build, then run tools/verify_xiaoyu_jar.py (fallback: verify_xiaoyu_jar.ps1)'
 
     def jdkHome = System.getenv('JAVA_HOME') ?: System.getProperty('java.home')
-    def sreSrcDefault = file('../../../哈比列车dlc/20260805/StarRailExpress-master')
+    def sreSrcDefault = file('../star-rail-express')
     def sreSrc = System.getenv('SRE_SRC_DIR') ?: (sreSrcDefault.exists() ? sreSrcDefault.absolutePath : '')
 
     environment 'V_JAR',    layout.buildDirectory.file("libs/xiaoyu-${project.version}.jar").get().asFile.absolutePath

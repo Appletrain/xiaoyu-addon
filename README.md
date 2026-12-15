@@ -4104,10 +4104,10 @@ public static boolean isBanned(Entity entity) {
 - **云端权威**：`Appletrain/xiaoyu-addon`（本工程）、`Appletrain/pifu-mod`（皮肤包），均为私有仓库。
 - **动手前先同步**（硬性）：
   1. `git pull --ff-only`，确认在 `Appletrain/*` 的最新 `main`；
-  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `1a7b407`）与 `libs\` 里的 jar 版本，别拿老基线开发；
+  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `f12b5f0`，2026-12-16）与 `libs\` 里的 jar 版本，别拿老基线开发；
   3. 基线不一致就先换 jar、`build --no-daemon` 全绿、提交，再写需求。
 - **每次交付都推云端，但推送要先经小鱼同意**：`commit` → 征得同意 → `push main` → 打 tag → 再征得同意 → `push tag`。AI Agent **不得自行 push**，没同意就只留本地提交。
-- **当前基线**：SRE `5.0.0`（提交 `1a7b407`，jar 13,642,499 字节）/ core `2.1.0`（编译）/ `2.1.2`（运行，提交 `335b57e`，jar 12,926,268 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
+- **当前基线**：SRE `5.0.0`（提交 `26e3a11`，jar 14,077,662 字节）/ core `2.1.2`（编译基线，提交 `f12b5f0`，jar 15,516,306 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
 
 ### 13.1 工作区同步脚本 `sync.ps1` / `sync.sh`（2026-12-11 记录，尚未在本机使用）
 
