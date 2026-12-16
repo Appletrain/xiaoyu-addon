@@ -213,9 +213,13 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
         }
         xiaoyu$taiyuanHeads().clear();
         xiaoyu$jiuhuHeads().clear();
+        xiaoyu$hasPagination = false;
 
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null || minecraft.getConnection() == null) {
+            return;
+        }
+        if (YaqiClientSupport.isLocalPlayerResting()) {
             return;
         }
         // ② 太渊上卿：只显示「已标记」的玩家（最多 3 个，无需分页）
@@ -228,13 +232,15 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
             xiaoyu$addJiuhuHeads(minecraft);
             return;
         }
-        // ① 妖姬：所有其他玩家（服务端还会再校验一次）
-        if (!YaqiClientSupport.isLocalPlayerYaqi()) {
+        // ① 妖姬：仅限对局中存活且非休息区时显示（服务端还会再校验一次）
+        if (!YaqiClientSupport.canUseYaqiInventoryGrid(minecraft.player)) {
             return;
         }
 
         List<PlayerInfo> candidates = minecraft.getConnection().getListedOnlinePlayers().stream()
                 .filter(a -> !a.getProfile().getId().equals(minecraft.player.getUUID()))
+                .filter(a -> !io.wifi.starrailexpress.api.TargetSelectionFilter.isClientUuidBlocked(a.getProfile().getId()))
+                .filter(a -> !YaqiClientSupport.isPlayerResting(a.getProfile().getId()))
                 .collect(Collectors.toList());
         if (candidates.isEmpty()) {
             return;
@@ -344,6 +350,9 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
      */
     @Inject(method = "render", at = @At("TAIL"))
     private void xiaoyu$drawHint(GuiGraphics graphics, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        if (YaqiClientSupport.isLocalPlayerResting()) {
+            return;
+        }
         // ② 太渊上卿：头像框下方的附身提示
         if (TaiyuanClientSupport.isLocalPlayerTaiyuan()) {
             if (xiaoyu$taiyuanHeads().isEmpty()) {
@@ -376,7 +385,7 @@ public abstract class InventoryPlayerGridMixin extends LimitedHandledScreen<Inve
             return;
         }
         // ① 妖姬
-        if (!YaqiClientSupport.isLocalPlayerYaqi()) {
+        if (!YaqiClientSupport.canUseYaqiInventoryGrid(Minecraft.getInstance().player)) {
             return;
         }
         Component hint = Component.translatable("hud.xiaoyu.yaoji.pick_target");

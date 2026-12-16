@@ -114,8 +114,10 @@ public final class YaqiShop {
                 if (game == null || !game.isRunning()) {
                     return false;
                 }
-                // 只有妖姬本人能触发（防止别的职业通过共享商店条目白拿）
-                if (!game.isRole(caster, YaqiRoles.YAQI)) {
+                // 只有存活且非休息区的妖姬本人能触发（防止死亡/休息区或共享商店条目触发）
+                if (!game.isRole(caster, YaqiRoles.YAQI)
+                        || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(caster)
+                        || com.habitrain.core.api.MatchRestStateApi.isResting(caster)) {
                     return false;
                 }
                 return applyDomain(caster, game);
@@ -133,7 +135,9 @@ public final class YaqiShop {
         int affected = 0;
 
         for (ServerPlayer target : caster.serverLevel().players()) {
-            if (target == caster || !target.isAlive() || target.isSpectator()) {
+            if (target == caster
+                    || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(target)
+                    || com.habitrain.core.api.MatchRestStateApi.isResting(target)) {
                 continue;
             }
             if (target.distanceToSqr(caster) > radiusSqr) {

@@ -216,6 +216,15 @@ public final class YaqiEvents {
                 || !GameUtils.isPlayerAliveAndSurvival(sender) || MatchRestStateApi.isResting(sender)) {
             return;   // 不是存活非休息区妖姬 / 对局未进行：静默忽略
         }
+        if (sender.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)
+                || sender.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_FREEZED)
+                || sender.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+            return;
+        }
+        if (io.wifi.starrailexpress.api.TargetSelectionFilter.isServerTargetBlocked(sender, targetId)
+                || com.habitrain.core.api.role.v2.SkillTargetGuardApi.isServerTargetBlocked(sender, targetId)) {
+            return;
+        }
         YaqiRoleData data = YaqiRoles.data(sender);
         if (data == null) {
             return;

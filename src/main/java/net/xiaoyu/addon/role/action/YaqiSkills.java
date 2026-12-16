@@ -50,7 +50,9 @@ public final class YaqiSkills {
     public static RoleSkill.Definition buildMist() {
         return RoleSkill.skill(MIST_ID, "skill.xiaoyu.yaoji.mist", ctx -> {
             ServerPlayer player = ctx.player();
-            if (player == null || player.isSpectator()) {
+            if (player == null
+                    || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)
+                    || com.habitrain.core.api.MatchRestStateApi.isResting(player)) {
                 return false;
             }
             ServerLevel level = player.serverLevel();

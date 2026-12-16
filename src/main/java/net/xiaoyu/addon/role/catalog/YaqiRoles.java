@@ -269,8 +269,9 @@ public final class YaqiRoles {
             return;
         }
 
-        // 阵亡 / 旁观：收尾，且不再推进（阵亡后不该还挂着黑雾）
-        if (!player.isAlive() || player.isSpectator()) {
+        // 阵亡 / 旁观 / 淘汰休息区：收尾，且不再推进（阵亡后不该还挂着黑雾）
+        if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)
+                || com.habitrain.core.api.MatchRestStateApi.isResting(player)) {
             if (data.isMistActive()) {
                 data.clearMist();
                 data.sync();
