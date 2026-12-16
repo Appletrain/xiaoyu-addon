@@ -548,10 +548,11 @@ public final class AddonRoles {
         if (data != null && data.isMoonSunWindowActive()) {
             boolean stillOpen = data.tickMoonSunWindow();
             if (!stillOpen) {
-                // 窗口**结束**的瞬间：全局钟声（用户给的 video1 音效）
-                // playSound 的第一参数传 null = 广播给该维度所有玩家（不是只给附近玩家）
-                player.level().playSound(null, player.getX(), player.getY(), player.getZ(),
-                        AddonSounds.MOON_SUN_END_BELL, SoundSource.PLAYERS, END_BELL_VOLUME, 1.0F);
+                // 窗口**结束**的瞬间：全服逐人播放钟声（避免 level.playSound 16 格截断）
+                for (ServerPlayer listener : player.serverLevel().players()) {
+                    listener.playNotifySound(
+                            AddonSounds.MOON_SUN_END_BELL, SoundSource.PLAYERS, END_BELL_VOLUME, 1.0F);
+                }
             }
             if (!stillOpen || data.getMoonSunWindowTicks() % 10 == 0) {
                 data.sync();
