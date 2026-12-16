@@ -46,6 +46,11 @@ class BloodRulesTest {
         Traitors.mark(id, caster, role);
         Traitors.mark(id, caster, role);
         assertEquals(1, Traitors.size());
+        assertEquals(caster, Traitors.casterOf(id));
+        assertEquals(role, Traitors.originalRoleOf(id));
+        assertNull(Traitors.casterOf(caster));
+        assertNull(Traitors.originalRoleOf(caster));
+        assertEquals(Traitors.sorted(), Traitors.snapshot());
         var survivors = List.of(caster, id);
         assertFalse(Traitors.onlyTraitorsAlive(survivors, p -> false, p -> p));
         assertTrue(Traitors.onlyTraitorsAlive(survivors, caster::equals, p -> p));

@@ -9,6 +9,7 @@ import org.objectweb.asm.tree.MethodNode;
 
 import java.io.IOException;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,5 +57,19 @@ class TraitorHooksTest {
             }
             assertEquals(1, calls, site);
         }
+    }
+
+    @Test
+    void eachClientRoleDisplayMixinHasItsOwnConfigEntry() throws IOException {
+        String config;
+        try (var input = getClass().getResourceAsStream("/xiaoyu.client.mixins.json")) {
+            assertNotNull(input);
+            config = new String(input.readAllBytes(), StandardCharsets.UTF_8);
+        }
+        for (String mixin : List.of("TraitorSREClientMixin", "TraitorHudRoleMixin", "TraitorTimeRoleMixin",
+                "TraitorTrainHudMixin", "TraitorNightVisionMixin")) {
+            assertTrue(config.contains("\"" + mixin + "\""), mixin);
+        }
+        assertFalse(config.contains("TraitorDisplayRoleMixin"));
     }
 }

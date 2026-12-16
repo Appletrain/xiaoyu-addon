@@ -17,6 +17,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.xiaoyu.addon.role.action.JiuhuSkills;
 import net.xiaoyu.addon.role.behavior.JiuhuMechanics;
 import net.xiaoyu.addon.role.state.JiuhuRoleData;
+import java.util.HashSet;
 /**
  * 酒狐（{@code xiaoyu:jiuhu}）—— 平民阵营 / 被投喂后认主的女仆狐。
  *
@@ -188,6 +189,21 @@ public final class JiuhuRoles {
     /** 客户端每 tick 刷新「本层有没有酒狐」，见 {@link #clientHasFox}。 */
     public static void setClientHasFox(boolean present) {
         clientHasFox = present;
+    }
+
+    /** 普通随机分配排除酒狐；强制分配另由 JiuhuEvents 的分配回调兜底。 */
+    public static void excludeFromJebModifier() {
+        var jeb = pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_;
+        if (JIUHU == null || jeb == null) {
+            return;
+        }
+        HashSet<SRERole> excluded = jeb.cannotBeAppliedTo();
+        if (excluded == null) {
+            excluded = new HashSet<>();
+        }
+        if (excluded.add(JIUHU)) {
+            jeb.setCannotBeAppliedTo(excluded);
+        }
     }
 
     /** 取角色数据（没有就返回 null）。 */

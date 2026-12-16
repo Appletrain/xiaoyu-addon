@@ -61,6 +61,16 @@ public final class Traitors {
         TRAITORS.putIfAbsent(id, new Conversion(caster, originalRole));
     }
 
+    public static UUID casterOf(UUID id) {
+        Conversion conversion = TRAITORS.get(id);
+        return conversion == null ? null : conversion.caster();
+    }
+
+    public static ResourceLocation originalRoleOf(UUID id) {
+        Conversion conversion = TRAITORS.get(id);
+        return conversion == null ? null : conversion.originalRole();
+    }
+
     public static boolean isTraitor(UUID id) {
         return id != null && TRAITORS.containsKey(id);
     }
@@ -99,7 +109,7 @@ public final class Traitors {
 
     /** 当前名单快照（顺序稳定，便于日志与发包）。 */
     public static List<UUID> snapshot() {
-        return List.copyOf(TRAITORS.keySet());
+        return sorted();
     }
 
     /**

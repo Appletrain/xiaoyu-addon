@@ -1,9 +1,11 @@
 package net.xiaoyu.addon.role.action;
 
 import com.habitrain.core.api.EffectOwnershipApi;
+import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 
@@ -49,27 +51,25 @@ public final class YaqiClientEffects {
      * <p>由 {@link YaqiRoles#tickYaqi} 每 tick 调用。
      */
     public static void applyMistEffects(ServerPlayer player) {
-        // 隐身（只在不存在或快到期时补，避免每 tick 发效果包）
-        MobEffectInstance invis = player.getEffect(MobEffects.INVISIBILITY);
-        if (invis == null || invis.getDuration() < 10) {
-            player.addEffect(new MobEffectInstance(
-                    MobEffects.INVISIBILITY,
-                    MIST_EFFECT_REFRESH_TICKS,
-                    0, false, false, true));
-        }
-        EffectOwnershipApi.claim(player, MobEffects.INVISIBILITY, AddonRoundCleanup.OWNER_YAQI_MIST);
-
-        // 速度 I（需求原文）
-        MobEffectInstance speed = player.getEffect(MobEffects.MOVEMENT_SPEED);
-        if (speed == null || speed.getDuration() < 10) {
-            player.addEffect(new MobEffectInstance(
-                    MobEffects.MOVEMENT_SPEED,
-                    MIST_EFFECT_REFRESH_TICKS,
-                    0, false, false, true));
-        }
-        EffectOwnershipApi.claim(player, MobEffects.MOVEMENT_SPEED, AddonRoundCleanup.OWNER_YAQI_MIST);
+        // 已有外部效果时不冒领所有权，避免黑雾结束时把药水或其他职业的效果删掉。
+        keepOwnedMistEffect(player, MobEffects.INVISIBILITY);
+        keepOwnedMistEffect(player, MobEffects.MOVEMENT_SPEED);
 
         spawnMistParticles(player);
+    }
+
+    private static void keepOwnedMistEffect(ServerPlayer player, Holder<MobEffect> effect) {
+        boolean alreadyOwned = EffectOwnershipApi.isClaimedBy(
+                player.getUUID(), effect, AddonRoundCleanup.OWNER_YAQI_MIST);
+        MobEffectInstance current = player.getEffect(effect);
+        if (current != null && !alreadyOwned) {
+            return;
+        }
+        if (current == null || current.getDuration() < 10) {
+            player.addEffect(new MobEffectInstance(
+                    effect, MIST_EFFECT_REFRESH_TICKS, 0, false, false, true));
+            EffectOwnershipApi.claim(player, effect, AddonRoundCleanup.OWNER_YAQI_MIST);
+        }
     }
 
     /**
@@ -91,9 +91,7 @@ public final class YaqiClientEffects {
     /**
      * 收尾：撤掉黑雾的隐身与速度。
      *
-     * <p>只在**确实是黑雾给的**情况下撤（用很短时长的效果标记），
-     * 避免误删别人给的速度（例如队友的增益）。
-     * 这里的判据是「效果剩余时长 ≤ 我们续期的上限」，说明是我们续的。
+     * <p>只释放黑雾实际施加并登记的效果。已有但未登记的隐身或速度效果不会被黑雾冒领。
      */
     public static void clearMistEffects(ServerPlayer player) {
         if (player == null) {

@@ -1,9 +1,8 @@
 # 太渊上卿（Taiyuan Shangqing）设计与实现方案
 
-> 状态：**待用户过目**（2026-10-20 起草）
-> 角色 id 建议：`xiaoyu:taiyuan_shangqing`
-> 阵营：**杀手**（`isInnocent=false, canUseKiller=true`）
-> 作者要求：先过方案，确认后才动工。
+> 文档状态：以下正文是 **2026-10-20 的早期方案草稿**，已被后续用户定稿取代。旧的距离、颜色、计时、能量与状态机描述不能作为实现依据。
+> 当前玩法规则以仓库根 `AGENTS.md` §8 为准，实施记录以 `README.md` 太渊条目为准。
+> 2026-12-16 死亡处理更新：官方判死中的 `forceKillPlayer` 不转游魂；外部直接 `die()` 回流到非强制 `GameUtils.killPlayer`，由 SRE 护盾流程结算；只有游魂转换成功才取消原阵亡。
 
 ---
 

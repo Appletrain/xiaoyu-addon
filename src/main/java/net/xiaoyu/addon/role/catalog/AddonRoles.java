@@ -243,6 +243,7 @@ public final class AddonRoles {
                 && TaiyuanRoles.TAIYUAN != null && YouhunRoles.YOUHUN != null
                 && HuangRoles.HUANG != null && HuangRoles.THRALL != null
                 && GaoxiaodiRoles.GAOXIAODI != null && JiuhuRoles.JIUHU != null) {
+            JiuhuRoles.excludeFromJebModifier();
             AddonSpawnInfoConfig.ensureEntry();
             return true;
         }
@@ -255,6 +256,7 @@ public final class AddonRoles {
             return false;
         }
         bindCommittedFields();
+        JiuhuRoles.excludeFromJebModifier();
         InheritedSkills.bootstrap();
         HuangRoles.bindCompanion();
         AddonSpawnInfoConfig.ensureEntry();

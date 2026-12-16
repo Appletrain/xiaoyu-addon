@@ -43,7 +43,7 @@ import net.xiaoyu.addon.role.state.YouhunRoleData;
  *
  * <p>太渊满足条件 → {@code game.setRoles(..., YouhunRoles.YOUHUN)} 切过来：
  * <ul>
- * <li>15 秒内不附身 → 阵亡；</li>
+ * <li>25 秒内不附身 → 阵亡；</li>
  * <li>右键活人 / 尸体 → 附身 30 秒（活人：第三人称对视 10 秒可打断；尸体：别人 5 格内蹲 10 秒可打断）；</li>
  * <li>30 秒无人打断 → 夺舍：变原版杀手、得刀、金币清零、继承皮肤。</li>
  * </ul>
@@ -76,26 +76,26 @@ public final class YouhunMechanics {
     // ================= 变身 =================
 
     /**
-     * 把玩家变成游魂（切换职业 + 起 15 秒计时 + 挂状态效果）。
+     * 把玩家变成游魂（切换职业 + 起 25 秒计时 + 挂状态效果）。
      *
      * @param player 原本是太渊的玩家
      */
-    public static void becomeWraith(ServerPlayer player) {
-        becomeWraith(player, null);
+    public static boolean becomeWraith(ServerPlayer player) {
+        return becomeWraith(player, null);
     }
 
     /**
      * 把玩家变成游魂。
      *
-     * @param source 造成这次死亡/替抗的**攻击者**（用于 15 秒到期时按"巫毒"记击杀）
+     * @param source 造成这次死亡/替抗的**攻击者**（用于 25 秒到期时按"巫毒"记击杀）
      */
-    public static void becomeWraith(ServerPlayer player, ServerPlayer source) {
+    public static boolean becomeWraith(ServerPlayer player, ServerPlayer source) {
         if (player == null) {
-            return;
+            return false;
         }
         if (YouhunRoles.YOUHUN == null) {
             XiaoyuAddon.LOGGER.error("[游魂] 角色未注册成功（YOUHUN == null），无法切换职业！");
-            return;
+            return false;
         }
         // 统一通过 Core 角色变更事务切换到游魂，保证职业转换账本与清理一致
         RoleChangeResult roleResult;
@@ -104,16 +104,22 @@ public final class YouhunMechanics {
                     player, YouhunRoles.key(), RoleChangeCause.CONVERSION);
         } catch (Throwable t) {
             XiaoyuAddon.LOGGER.error("[游魂] RoleChangeApi.transform 异常: {}", t.toString());
-            return;
+            return false;
         }
         if (roleResult == null || !roleResult.success()) {
             XiaoyuAddon.LOGGER.error("[游魂] 切换游魂失败: {}",
                     roleResult == null ? "null" : roleResult.message());
-            return;
+            return false;
         }
         XiaoyuAddon.LOGGER.info("[游魂] 切换职业: {} → 游魂（当前判定={}）",
                 player.getName().getString(),
                 YouhunRoles.isYouhun(SREGameWorldComponent.KEY.get(player.level()), player));
+        YouhunRoleData data = YouhunRoles.data(player);
+        if (data == null) {
+            XiaoyuAddon.LOGGER.error("[游魂] 职业已切换但 RoleData 不可用，停止游魂初始化: {}",
+                    player.getName().getString());
+            return false;
+        }
         // 用户 2026-10-21：变成游魂时**清空背包所有物品与金币**
         // （之后夺舍成功才重新给一把刀，见 usurp()）
         try {
@@ -126,15 +132,13 @@ public final class YouhunMechanics {
         purse.balance = 0;
         purse.sync();
 
-        YouhunRoleData data = YouhunRoles.data(player);
-        if (data != null) {
-            data.setState(YouhunRoleData.State.WRAITH, YouhunRoleData.WRAITH_TICKS);
-            data.setVoodooSource(source == null ? null : source.getUUID());
-            data.sync();
-        }
+        data.setState(YouhunRoleData.State.WRAITH, YouhunRoleData.WRAITH_TICKS);
+        data.setVoodooSource(source == null ? null : source.getUUID());
+        data.sync();
         applyWraithLook(player, YouhunRoleData.WRAITH_TICKS + 20);
         player.displayClientMessage(Component.translatable("message.xiaoyu.youhun.become"), true);
-        XiaoyuAddon.LOGGER.info("[游魂] {} 转化为游魂（15 秒）", player.getName().getString());
+        XiaoyuAddon.LOGGER.info("[游魂] {} 转化为游魂（25 秒）", player.getName().getString());
+        return true;
     }
 
     /** 游魂的持续状态：隐身 + 连杀手同伙也看不见 + 禁言 + 禁技能。 */
@@ -167,7 +171,7 @@ public final class YouhunMechanics {
         boolean changed = data.tick();
         ServerLevel level = player.serverLevel();
         long time = level.getGameTime();
-        // 倒计时每 tick 都在变，但**不要每 tick 发同步包**（15 秒 = 300 包）；
+        // 倒计时每 tick 都在变，但**不要每 tick 发同步包**（25 秒 = 500 包）；
         // 和太渊一样每 10 tick 同步一次即可。
         if (changed && time % 10 == 0) {
             data.sync();
@@ -176,7 +180,7 @@ public final class YouhunMechanics {
         switch (data.getState()) {
             case WRAITH -> {
                 if (data.getTicks() <= 0) {
-                    // 用户 2026-10-21：**没附身**时 15 秒到就死，死因算"上个伤害源的巫毒"
+                    // 用户 2026-10-21：**没附身**时 25 秒到就死，死因算"上个伤害源的巫毒"
                     ServerPlayer src = data.getVoodooSource() == null ? null
                             : TaiyuanMechanics.resolvePlayer(player.serverLevel(),
                                     data.getVoodooSource());
@@ -283,7 +287,7 @@ public final class YouhunMechanics {
 
     private static void tickHold(ServerPlayer player, YouhunRoleData data, ServerLevel level,
             long time) {
-        // 附身 30 秒到 → 夺舍（此时"游魂 15 秒"一直是暂停的）
+        // 附身 30 秒到 → 夺舍（此时游魂存活计时一直暂停）
         if (data.getHoldTicks() <= 0) {
             usurp(player, data);
             return;
@@ -308,7 +312,7 @@ public final class YouhunMechanics {
                     player.getYRot(), player.getXRot());
             if (!GameUtils.isPlayerAliveAndSurvival(host)) {
                 // 用户 2026-10-22 定稿：**宿主阵亡 ⇒ 游魂跟着阵亡**（游戏内角色介绍同款文案）。
-                //   ⚠️ 2026-10-21 那条「回游魂、15 秒从暂停处继续读」已作废，
+                //   ⚠️ 2026-10-21 那条「回游魂、从暂停处继续读」已作废，
                 //      原实现 backToWraith() 已删除 —— 不要把它接回来。
                 die(player, data, null, "hold_host_dead");
                 return;

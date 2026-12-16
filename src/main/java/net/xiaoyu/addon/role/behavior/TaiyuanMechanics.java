@@ -66,7 +66,7 @@ public final class TaiyuanMechanics {
      * <p>⚠️ 这是修 2026-10-20 那个死循环用的关键标记：
      * {@link #realDeath} 会调用 {@code GameUtils.killPlayer}，而它**同步**触发
      * {@code AllowPlayerDeathWithKiller}。若此时状态已被清成 {@code NORMAL}，
-     * 死亡拦截会把它当成"首次致死"→ 又转游魂 → 15 秒后再真死 → **无限循环**。
+     * 死亡拦截会把它当成"首次致死"→ 又转游魂 → 25 秒后再真死 → **无限循环**。
      * 所以真死期间先把 UUID 放进这个集合，拦截器看到就**直接放行**。
      */
     private static final java.util.Set<UUID> REAL_DEATH = ConcurrentHashMap.newKeySet();
@@ -878,25 +878,31 @@ public final class TaiyuanMechanics {
      *
      * <p>⚠️ 2026-10-21 用户定案：游魂已经是一个**独立角色**（{@code xiaoyu:youhun}），
      * 所以这里不再维护「GHOST 状态」，而是把职业**切换成游魂**，
-     * 后续的 15 秒计时 / 附身 / 夺舍全部由 {@link YouhunMechanics} 负责。
+     * 后续的 25 秒计时 / 附身 / 夺舍全部由 {@link YouhunMechanics} 负责。
      */
-    public static void enterGhost(ServerPlayer player, TaiyuanRoleData data) {
-        enterGhost(player, data, null);
+    public static boolean enterGhost(ServerPlayer player, TaiyuanRoleData data) {
+        return enterGhost(player, data, null);
     }
 
-    /** @param source 造成这次致死/替抗的攻击者（游魂 15 秒到期时按巫毒算击杀） */
-    public static void enterGhost(ServerPlayer player, TaiyuanRoleData data, ServerPlayer source) {
+    /** @param source 造成这次致死/替抗的攻击者（游魂 25 秒到期时按巫毒算击杀） */
+    public static boolean enterGhost(ServerPlayer player, TaiyuanRoleData data, ServerPlayer source) {
+        if (player == null || data == null) {
+            return false;
+        }
         releasePossessionMap(player, data);
         data.setPossessTarget(null);
         data.setState(TaiyuanRoleData.State.NORMAL, 0);
         restoreBody(player);
         player.setHealth(player.getMaxHealth());
-        // 切成游魂角色（内部会自己挂隐身/禁言/禁技能并起 15 秒计时）
-        YouhunMechanics.becomeWraith(player, source);
+        // 切成游魂角色（内部会自己挂隐身/禁言/禁技能并起 25 秒计时）
+        if (!YouhunMechanics.becomeWraith(player, source)) {
+            return false;
+        }
         data.sync();
+        return true;
     }
 
-    /** 游魂 15 秒到期 → 真死亡（留尸）。 */
+    /** 游魂 25 秒到期 → 真死亡（留尸）。 */
     public static void ghostTimeout(ServerPlayer player, TaiyuanRoleData data) {
         realDeath(player, data, null, "ghost_timeout");
     }
@@ -1660,14 +1666,17 @@ public final class TaiyuanMechanics {
      * <p>这是用户 2026-10-20 确认的「巫毒伤害无视护盾」：太渊**必定**进入游魂，
      * 宿主**不掉血**、护盾**保留**。
      */
-    public static void absorbForHost(ServerPlayer taiyuan, ServerPlayer host) {
-        absorbForHost(taiyuan, host, null);
+    public static boolean absorbForHost(ServerPlayer taiyuan, ServerPlayer host) {
+        return absorbForHost(taiyuan, host, null);
     }
 
-    public static void absorbForHost(ServerPlayer taiyuan, ServerPlayer host, ServerPlayer source) {
+    public static boolean absorbForHost(ServerPlayer taiyuan, ServerPlayer host, ServerPlayer source) {
         TaiyuanRoleData data = TaiyuanRoles.data(taiyuan);
         if (data == null || data.getState() != TaiyuanRoleData.State.POSSESSING) {
-            return;
+            return false;
+        }
+        if (!enterGhost(taiyuan, data, source)) {
+            return false;
         }
         XiaoyuAddon.LOGGER.info("[太渊上卿] 替 {} 抗下伤害 → 游魂", host.getName().getString());
         // 屏幕特效由客户端画（金色边框 + 「替 抗」），服务端只发一条轻量包
@@ -1676,7 +1685,7 @@ public final class TaiyuanMechanics {
                         net.xiaoyu.addon.network.TaiyuanFxS2C.ABSORB));
         taiyuan.displayClientMessage(
                 Component.translatable("message.xiaoyu.taiyuan.absorbed"), true);
-        enterGhost(taiyuan, data, source);
+        return true;
     }
 
     /**

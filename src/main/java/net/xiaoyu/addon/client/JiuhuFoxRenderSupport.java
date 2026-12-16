@@ -69,17 +69,7 @@ public final class JiuhuFoxRenderSupport {
      * 晚一个 tick 而让刚变成酒狐的玩家闪一下原版模型。
      */
     public static boolean isJiuhu(AbstractClientPlayer player) {
-        if (player == null || !JiuhuClientSupport.isJiuhu(player)) {
-            return false;
-        }
-        if (!io.wifi.starrailexpress.SRE.isLobby && !io.wifi.starrailexpress.client.SREClient.isInLobby) {
-            var worldModifiers = org.agmas.harpymodloader.component.WorldModifierComponent.KEY.getNullable(player.level());
-            if (worldModifiers != null
-                    && worldModifiers.isModifier(player, pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_)) {
-                return false;
-            }
-        }
-        return true;
+        return player != null && JiuhuClientSupport.isJiuhu(player);
     }
 
     /**

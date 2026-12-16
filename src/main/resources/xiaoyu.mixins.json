@@ -5,7 +5,9 @@
   "plugin": "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ForceDeathContextMixin",
     "HuangExternalDeathMixin",
+    "JiuhuExternalDeathMixin",
     "JiuhuEyeHeightMixin",
     "JiuhuTaskBiasMixin",
     "NoPickupWhilePossessingMixin",

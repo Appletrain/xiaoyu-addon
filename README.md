@@ -315,7 +315,7 @@ Fabric 主入口点：
 
 | 能力 | 触发 | 持续 | 冷却 | 效果 |
 |---|---|---|---|---|
-| **① 变形** | **打开背包 → 点击玩家头像** | 20 秒 | **75 秒** | 目标随机变鸡/猪/猫/狗；禁麦 + 禁技能 + 禁物品栏；**无法被杀死** |
+| **① 变形** | **打开背包 → 点击玩家头像** | 20 秒 | **75 秒** | 目标随机变鸡/猪/猫/狗；禁麦 + 禁技能 + 禁物品栏；仍可被击杀；鸡形态获得缓降 |
 | **② 黑雾** | 技能键（G） | 10 秒 | 100 秒 | 隐身 + 白色烟雾粒子 + 速度 I；**攻击者**在 3 格内的阵亡免疫（豁免纵火/巫毒）；**可正常反击** |
 | **妖姬领域** | 商店购买（**150**） | 20 秒 | — | 18 格内好人 → 缓慢 II；自身 → 速度 I |
 
@@ -510,6 +510,12 @@ if (player.hasEffect(USED_BANED) || ...) {
 原先 `AllowPlayerDeath` / `AllowPlayerDeathWithKiller` 里对动物形态直接 `return false`
 （任何来源都挡死）。2026-10-20 已**移除**，现在动物可以被正常击杀，
 只保留「禁言 + 禁技能 + 禁道具 + 禁背包」。
+
+### 2026-12-16：效果所有权与鸡形态缓降
+
+- 鸡形态施加缓降，持续时间跟随 20 秒变形；变形改成其他动物、结束、阵亡或对局结束时只撤除妖姬自己登记的缓降。
+- 黑雾和变形限制效果只登记本系统实际施加的效果。若玩家已有未登记的外部效果，不冒领其所有权，避免状态结束时误删药水或其他职业的效果。
+- 猪、猫、狗只改变外观，不额外改变移动能力。黑雾仍显示在官方技能 HUD，75 秒变形冷却显示在背包头像读数上。
 ### 变形冷却的显示：头像上的灰白读条（2026-10-19）
 
 **不要**再在聊天框里提示冷却（`message.xiaoyu.yaoji.transform_cooling` 已删除）。
@@ -4009,9 +4015,11 @@ public static boolean isBanned(Entity entity) {
 
 **验证**：`build --no-daemon` → `RESULT: 965/965 checks passed`、`BUILD SUCCESSFUL`；`dist\xiaoyu-1.0.0.jar` = 1,209,281 字节 / `49E49BC6…`。**未实机**：喂食判定、墓碑锁相机、复活扣 SAN、五子棋落子与中断、蛋糕变身都还没在游戏里跑过。
 
-**待办**：第四阶段 = winefox 模型渲染（需 GeckoLib 编译依赖，`libs\` 里没有；游戏整合包里有 `geckolib-fabric-1.21.1-4.9.2.jar`）+ 27 条语音（`E:\yuanma\jiuhu-model\sounds\`，已转写并配好台词）。狐耳狐尾饰品等用户发模型。
+**已实现**：第四阶段 winefox 模型渲染与 27 条语音。狐狸模型由客户端渲染器替换玩家模型，酒狐本身不采用 JEB_ 的随机玩家皮肤。
 - 2026-11-30：认主入口从「独立 E 面板」改成「背包内点头像」（用户要求 E 保持开背包，与太渊一致）。删了 client\JiuhuControlKeys.java、client\JiuhuPanelScreen.java，新增 client\JiuhuHeadWidget.java，注入点在 mixin\client\InventoryPlayerGridMixin.java。
 - 2026-11-30（性能优化，用户拍板只做两项）：① `JiuhuRoles.isJiuhu(Player)` 加「本层有没有酒狐」早退（`clientHasFox`，由 `JiuhuFoxRenderSupport#tickPresence` 每 tick 刷），因为 `Entity#getEyeHeight()` 是全局热方法，没有酒狐的对局里每次只做一次布尔判断；② 渲染同步里 `setItemSlot` 改成 `ItemStack.matches` 不同才写（避免每帧白跑 `onEquipItem`），棋盘状态 `RoleData.getNullable` 按 tick 缓存到 `BOARD_PLACED`。顺带清死代码（`JiuhuFoxEntity.SIT`、`JiuhuEvents.asTombstone/isFox`）、合并两份 `isJiuhu`、把 `clearAll()` 接到 `ClientPlayConnectionEvents.DISCONNECT`（原来没人调用，换世界会攥着旧 `ClientLevel`）。**用户明确否掉距离 LOD**（远处不画不好），也不动模型几何。970/970，jar `FF198344`。
+- 2026-12-16：修复 JEB_ 生效时酒狐模型退回原版玩家模型的问题。随机修饰符分配排除酒狐，强制或手动分配时由 `ModifierAssigned` 回调移除 JEB_。墓碑仍对追踪范围内玩家可见，只有复活操作限制主人。
+- 2026-12-16：为酒狐增加 `ServerPlayer.die()` 外部阵亡兜底。决斗等外部系统绕过 `GameUtils.killPlayer` 时，改走官方判死流程，确保尸体清理、墓碑生成和 `OnPlayerDeath` 善后仍能执行。
 
 ### 2026-11-30 追加：变声器做成技能（Y 切换）
 - 第二技能 `xiaoyu:jiuhu_voice`（显示名「变声器」），排在五子棋后面：官方 **Y**（`key.noellesroles.next_ability`）切技能，**G**（`key.noellesroles.ability`）按一下换档：1 → 2 → 3 → 关 → 1。
@@ -4195,3 +4203,23 @@ powershell -ExecutionPolicy Bypass -File .\sync.ps1
 - 万业真血按施放者和目标分别防重入。预扣 100 金币，官方复活后仍未回到对局就退款，不占用两次名额。若已经恢复存活，后续语音或回放异常不导致重复退款。
 - 倒戈保留原职业。荒阵亡不撤销倒戈。SRE 主循环直接查共享职业，绕过按玩家判断的阵营方法，因此增加 TraitorSurvivalMixin。倒戈者不计入两边存活，仅剩倒戈者时基础结果为乘客胜，特殊胜利沿用官方流程。
 - 单人游戏客户端名单与服务端分离。显示副本仅用于本地 HUD、本能和夜视，结算单独使用倒戈者职业。仍需实机覆盖休息区、连点、断线重连、伪装、名牌、回放与跨局清理。
+
+## 2026-12-16 统一倒戈者客户端职业表现
+
+- 将 SREClient、心情 HUD、时间 HUD、状态栏和夜视分别使用独立 Mixin，注入只在各自目标类的方法中寻找，避免跨目标混用方法选择器导致客户端启动时注入失败。
+- 倒戈者结算继续使用 xiaoyu:huang_thrall 显示副本，服务端原职业和职业技能保持不变。队友名牌读取官方快照的 teammates 标记。
+- 已完成该轮 JUnit、验证器和完整构建。游戏内客户端与多人同步仍需实机验证。
+
+## 2026-12-16 太渊外部阵亡回流官方护盾流程
+
+- 外部插件绕过 `GameUtils.killPlayer` 直接调用 `ServerPlayer.die()` 时，取消原始调用并改走非强制的官方判死流程。普通护盾、按死因生效的弱效护盾、疯魔护甲与 `AfterShieldAllowPlayerDeath*` 统一由 SRE 结算，太渊只在官方确认护盾后仍会阵亡时转游魂。
+- 从 `DamageSource` 映射已知原版伤害类型到 SRE 死因，玩家持刀攻击映射为刀击；无法识别的类型按通用死因处理，弱效护盾仍遵循自身配置的死因范围。移除了 Mixin 内直接检查和扣盾的代码。
+- `ForceDeathContextMixin` 在官方 `GameMode.killPlayer` 调用期间透传 `forceDeath`。太渊本人遭强制阵亡时保持真死；被附身宿主遭强制阵亡时跳过替抗，由原有阵亡回调让太渊脱离并进入里世界。
+- 游魂转换现在回报成功状态。角色转换失败时，太渊自己的原阵亡继续执行；替宿主转换失败时放行宿主阵亡，不取消原事件。
+- 新增回归测试覆盖护盾流程转交、死因映射、强制阵亡上下文嵌套与转换结果分支。`build --no-daemon` 全绿，静态校验 64/64。
+- 未实机验证；GitHub 同步时因本机无法解析 `github.com` 未能完成，本地既有荒/倒戈者改动保持不动。
+
+## 2026-12-16 修正长虹仙日月转轮音效范围
+
+- 【日月转轮】施放音效改为复用逐玩家广播，确保同维度远处玩家也能听见。此前 `level.playSound(null, ...)` 在音量 1.0 时仍只有 16 格传播范围，与全员可听的技能说明不符。
+- `build --no-daemon` 成功，静态校验 64/64；未实机验证。

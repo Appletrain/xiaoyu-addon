@@ -42,6 +42,7 @@ public final class AddonRoundCleanup {
     public static final String OWNER_FALSE_REALM = "xiaoyu:false_realm";
     public static final String OWNER_YAQI_BAN = "xiaoyu:yaqi_ban";
     public static final String OWNER_YAQI_MIST = "xiaoyu:yaqi_mist";
+    public static final String OWNER_YAQI_ANIMAL = "xiaoyu:yaqi_animal";
     public static final String OWNER_TAIYUAN = "xiaoyu:taiyuan";
     public static final String OWNER_YOUHUN = "xiaoyu:youhun";
     public static final String OWNER_CHANGHONG_AURA = "xiaoyu:changhong_aura";
@@ -51,7 +52,7 @@ public final class AddonRoundCleanup {
     public static final String OWNER_JIUHU_VOICE_PREVIEW = "xiaoyu:jiuhu_voice_preview";
 
     private static final List<String> ALL_OWNERS = List.of(
-            OWNER_FALSE_REALM, OWNER_YAQI_BAN, OWNER_YAQI_MIST, OWNER_TAIYUAN, OWNER_YOUHUN,
+            OWNER_FALSE_REALM, OWNER_YAQI_BAN, OWNER_YAQI_MIST, OWNER_YAQI_ANIMAL, OWNER_TAIYUAN, OWNER_YOUHUN,
             OWNER_CHANGHONG_AURA, OWNER_CHANGHONG_PASSIVE, OWNER_BLESSING,
             OWNER_JIUHU_VOICE, OWNER_JIUHU_VOICE_PREVIEW);
 
@@ -61,7 +62,7 @@ public final class AddonRoundCleanup {
             ModEffects.VOICE_SILENCE, ModEffects.VOICE_HELIUM,
             ModEffects.NOSTALGIST_BACKWORLD,
             MobEffects.INVISIBILITY, MobEffects.MOVEMENT_SPEED,
-            MobEffects.JUMP, MobEffects.GLOWING, MobEffects.NIGHT_VISION,
+            MobEffects.JUMP, MobEffects.SLOW_FALLING, MobEffects.GLOWING, MobEffects.NIGHT_VISION,
             MobEffects.DARKNESS, MobEffects.BLINDNESS);
 
     private static final Map<ResourceKey<Level>, UUID> ROUND_IDS = new ConcurrentHashMap<>();

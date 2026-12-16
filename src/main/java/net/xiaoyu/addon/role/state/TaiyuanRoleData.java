@@ -20,15 +20,10 @@ import java.util.UUID;
  *
  * <h2>状态机</h2>
  * <pre>
- * NORMAL ──附身──&gt; POSSESSING ──脱离──&gt; REALM(25s) ──&gt; REALM_LOCK(25s) ──&gt; NORMAL
- *   │                    │
- *   │受致死伤害           │宿主受击（替抗）
- *   ↓                    ↓
- * GHOST(15s) &lt;───────────┘
- *   │右键活人/尸体
- *   ↓
- * GHOST_HOLD(30s) ──被打断/对视/蹲守──&gt; 真死亡（不再拦截）
- *                 └─30s 无人打断──&gt; USURPED（职业改为原版 killer）
+ * NORMAL ──附身──&gt; POSSESSING ──脱离──&gt; REALM(15s) ──&gt; NORMAL
+ *   │受致死伤害且护盾结算完成
+ *   └──切换独立游魂角色──&gt; Youhun WRAITH(25s) ──右键──&gt; HOLD(30s)
+ *   旧版 GHOST / GHOST_HOLD 仅保留兼容与清理，不再用于当前玩法。
  * </pre>
  */
 public class TaiyuanRoleData extends SimpleRoleData {
@@ -39,13 +34,13 @@ public class TaiyuanRoleData extends SimpleRoleData {
         NORMAL,
         /** 附身中（旁观宿主视角、不能动、替宿主抗伤害）。 */
         POSSESSING,
-        /** 游魂（隐身、可被击中、15 秒）。 */
+        /** 旧版兼容状态；当前游魂使用独立角色与 YouhunRoleData。 */
         GHOST,
-        /** 游魂附身中（30 秒，对视/蹲守可打断）。 */
+        /** 旧版兼容状态；当前附身计时由 YouhunRoleData 管理。 */
         GHOST_HOLD,
-        /** 里世界（25 秒，隐身、不可被攻击）。 */
+        /** 里世界（15 秒，隐身、不可被攻击）。 */
         REALM,
-        /** 里世界后遗（25 秒，禁用刀/枪/技能）。 */
+        /** 旧版兼容状态；当前里世界结束后直接恢复。 */
         REALM_LOCK
     }
 
@@ -61,16 +56,16 @@ public class TaiyuanRoleData extends SimpleRoleData {
     /** 切换附身目标的冷却（tick）= 15 秒。 */
     public static final int SWITCH_COOLDOWN_TICKS = 15 * 20;
 
-    /** 游魂持续（tick）= 15 秒。 */
+    /** 旧版游魂状态的计时常量；当前计时见 YouhunRoleData.WRAITH_TICKS。 */
     public static final int GHOST_TICKS = 15 * 20;
 
-    /** 游魂附身持续（tick）= 30 秒。 */
+    /** 旧版游魂附身的计时常量；当前计时见 YouhunRoleData.HOLD_TICKS。 */
     public static final int GHOST_HOLD_TICKS = 30 * 20;
 
     /** 里世界持续（tick）= **15 秒**（2026-10-20 用户由 25 秒改短）。 */
     public static final int REALM_TICKS = 15 * 20;
 
-    /** 里世界后遗持续（tick）= 25 秒。 */
+    /** 旧版里世界后遗计时常量，当前规则不再进入该状态。 */
     public static final int REALM_LOCK_TICKS = 25 * 20;
 
     /** 对视所需（tick）= 10 秒。 */

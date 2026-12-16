@@ -19,20 +19,24 @@ public abstract class TraitorFactionMixin {
         return world.isClientSide() ? Traitors.onClient(id) : Traitors.isTraitor(id);
     }
 
+    private static boolean xiaoyu$isConvertedPlayer(Player player) {
+        return player != null && Traitors.isTraitor(player);
+    }
+
     @WrapMethod(method = "isNeutralForKiller")
     private boolean xiaoyu$neutralAlly(Player player, Operation<Boolean> original) {
-        return Traitors.isTraitor(player) || original.call(player);
+        return xiaoyu$isConverted(player.getUUID()) || original.call(player);
     }
 
     @WrapMethod(method = "canIncreaseSurvivingInnocents")
     private boolean xiaoyu$traitorNotCountedAsInnocent(Player player, Operation<Boolean> original) {
-        return !Traitors.isTraitor(player) && original.call(player);
+        return !xiaoyu$isConverted(player.getUUID()) && original.call(player);
     }
 
     @WrapMethod(method = "canIncreaseSurvivingKillers")
     private boolean xiaoyu$excludeConvertedKiller(net.minecraft.server.level.ServerPlayer player,
                                                   Operation<Boolean> original) {
-        return !Traitors.isTraitor(player) && original.call(player);
+        return !xiaoyu$isConverted(player.getUUID()) && original.call(player);
     }
 
     @WrapMethod(method = "isKillerTeam(Ljava/util/UUID;)Z")
@@ -42,12 +46,12 @@ public abstract class TraitorFactionMixin {
 
     @WrapMethod(method = "isKillerTeam(Lnet/minecraft/world/entity/player/Player;)Z")
     private boolean xiaoyu$traitorIsKillerTeamByPlayer(Player player, Operation<Boolean> original) {
-        return Traitors.isTraitor(player) || original.call(player);
+        return xiaoyu$isConverted(player.getUUID()) || original.call(player);
     }
 
     @WrapMethod(method = "isKillerTeamStatic")
     private static boolean xiaoyu$traitorIsKillerTeamStatic(Player player, Operation<Boolean> original) {
-        return Traitors.isTraitor(player) || original.call(player);
+        return xiaoyu$isConvertedPlayer(player) || original.call(player);
     }
 
     @WrapMethod(method = "isInnocent(Ljava/util/UUID;)Z")
@@ -57,16 +61,16 @@ public abstract class TraitorFactionMixin {
 
     @WrapMethod(method = "isInnocent(Lnet/minecraft/world/entity/player/Player;)Z")
     private boolean xiaoyu$traitorNotInnocentByPlayer(Player player, Operation<Boolean> original) {
-        return !Traitors.isTraitor(player) && original.call(player);
+        return !xiaoyu$isConverted(player.getUUID()) && original.call(player);
     }
 
     @WrapMethod(method = "canSeeKillerTeammate")
     private boolean xiaoyu$traitorSeesKillerTeammates(Player player, Operation<Boolean> original) {
-        return Traitors.isTraitor(player) || original.call(player);
+        return xiaoyu$isConverted(player.getUUID()) || original.call(player);
     }
 
     @WrapMethod(method = "canPickUpRevolver")
     private boolean xiaoyu$traitorCannotPickUpRevolver(Player player, Operation<Boolean> original) {
-        return !Traitors.isTraitor(player) && original.call(player);
+        return !xiaoyu$isConverted(player.getUUID()) && original.call(player);
     }
 }

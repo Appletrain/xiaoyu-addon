@@ -31,10 +31,8 @@ import java.util.UUID;
 /**
  * 妖姬的服务端事件。
  *
- * <h2>两处免死（用户 2026-10-16 定案）</h2>
+ * <h2>黑雾免死判定</h2>
  * <ol>
- * <li><b>动物形态</b>：被变形的玩家「无法被杀死」—— 用户澄清这是
- * **源 Mod 对局中的"阵亡"**，不是原版血量。所以直接取消阵亡即可。</li>
  * <li><b>黑雾形态</b>：**攻击者**位于妖姬 3 格内的阵亡一律免疫，
  * **纵火与巫毒除外**。</li>
  * </ol>
@@ -45,12 +43,12 @@ import java.util.UUID;
  * 必须拦**阵亡**本身。这两个事件正是源 Mod 阵亡链路上的唯一权威判定点
  * （{@code GameMode.java:472/484}）。
  *
- * <p>⚠️ 关键副作用（正是需求要的）：事件只在**该玩家作为受害者**时触发，
+ * <p>⚠️ 关键副作用：事件只在**该玩家作为受害者**时触发，
  * 所以妖姬自己拿刀杀**完全不受影响** —— 用户明确要求「开技能后可以用刀杀人」。
  *
  * <p>⚠️ 黑雾只挡「有击杀者」的阵亡；无击杀者的纯环境阵亡（掉出列车、淹死等）
  * 不在需求范围内（需求说的是「免受攻击」），因此不拦。
- * 动物形态则**不区分**，任何阵亡都拦（用户说的是「无法被杀死」）。
+ * 动物形态不拦截阵亡，被变形者仍可正常击杀。
  */
 public final class YaqiEvents {
 
@@ -138,6 +136,8 @@ public final class YaqiEvents {
                         joiner, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
                 EffectOwnershipApi.releaseAndRemoveIfOwned(
                         joiner, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+                EffectOwnershipApi.releaseAndRemoveIfOwned(
+                        joiner, net.minecraft.world.effect.MobEffects.SLOW_FALLING, AddonRoundCleanup.OWNER_YAQI_ANIMAL);
             }
             syncActiveAnimalsTo(joiner);
         });
@@ -245,7 +245,11 @@ public final class YaqiEvents {
         }
 
         // 施加 / 刷新变形（重复变 = 重新随机物种 + 重置 20 秒）
+        YaqiAnimalState.Entry previous = YaqiAnimalState.get(target.getUUID());
         AnimalForm form = YaqiAnimalState.apply(target, sender.getRandom());
+        if (previous != null && previous.form() == AnimalForm.CHICKEN && form != AnimalForm.CHICKEN) {
+            clearChickenSlowFalling(target);
+        }
         data.startTransformCooldown();
         data.sync();
 
@@ -267,7 +271,7 @@ public final class YaqiEvents {
     }
 
     /**
-     * 给动物形态的玩家挂上三项限制效果。
+     * 给动物形态的玩家维护限制效果，并在鸡形态时施加缓降。
      *
      * <p>用源 Mod 自己的效果（不要自己造）：
      * <ul>
@@ -281,18 +285,33 @@ public final class YaqiEvents {
      */
     public static void applyAnimalBans(ServerPlayer target) {
         int ticks = YaqiRoleData.ANIMAL_DURATION_TICKS + 20;
-        target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, ticks, 0, false, false, true));
-        EffectOwnershipApi.claim(
-                target, org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE, AddonRoundCleanup.OWNER_YAQI_BAN);
-        target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                org.agmas.noellesroles.init.ModEffects.SKILL_BANED, ticks, 0, false, false, true));
-        EffectOwnershipApi.claim(
-                target, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
-        target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, ticks, 0, false, false, true));
-        EffectOwnershipApi.claim(
-                target, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+        ensureAnimalEffect(target, org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE,
+                AddonRoundCleanup.OWNER_YAQI_BAN, ticks);
+        ensureAnimalEffect(target, org.agmas.noellesroles.init.ModEffects.SKILL_BANED,
+                AddonRoundCleanup.OWNER_YAQI_BAN, ticks);
+        ensureAnimalEffect(target, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED,
+                AddonRoundCleanup.OWNER_YAQI_BAN, ticks);
+
+        YaqiAnimalState.Entry entry = YaqiAnimalState.get(target.getUUID());
+        if (entry != null && entry.form() == AnimalForm.CHICKEN) {
+            ensureAnimalEffect(target, net.minecraft.world.effect.MobEffects.SLOW_FALLING,
+                    AddonRoundCleanup.OWNER_YAQI_ANIMAL, ticks);
+        }
+    }
+
+    private static void ensureAnimalEffect(ServerPlayer target,
+            net.minecraft.core.Holder<net.minecraft.world.effect.MobEffect> effect,
+            String owner, int ticks) {
+        boolean alreadyOwned = EffectOwnershipApi.isClaimedBy(target.getUUID(), effect, owner);
+        net.minecraft.world.effect.MobEffectInstance current = target.getEffect(effect);
+        if (current != null && !alreadyOwned) {
+            return;
+        }
+        if (current == null || current.getDuration() < 20) {
+            target.addEffect(new net.minecraft.world.effect.MobEffectInstance(
+                    effect, ticks, 0, false, false, true));
+            EffectOwnershipApi.claim(target, effect, owner);
+        }
     }
 
     /** 仅释放并撤除本系统施加的动物形态限制效果，并广播解除同步。 */
@@ -303,7 +322,13 @@ public final class YaqiEvents {
                 target, org.agmas.noellesroles.init.ModEffects.SKILL_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
         EffectOwnershipApi.releaseAndRemoveIfOwned(
                 target, org.agmas.noellesroles.init.ModEffects.INVENTORY_BANED, AddonRoundCleanup.OWNER_YAQI_BAN);
+        clearChickenSlowFalling(target);
         broadcastAnimalCleared(server, target.getUUID());
+    }
+
+    private static void clearChickenSlowFalling(ServerPlayer target) {
+        EffectOwnershipApi.releaseAndRemoveIfOwned(
+                target, net.minecraft.world.effect.MobEffects.SLOW_FALLING, AddonRoundCleanup.OWNER_YAQI_ANIMAL);
     }
 
     /** 向刚进入或切回目标维度的玩家补发同维度的活跃动物形态。 */
@@ -356,6 +381,12 @@ public final class YaqiEvents {
             return;
         }
         Set<UUID> ended = YaqiAnimalState.tick(server);
+        for (UUID uuid : YaqiAnimalState.activeIds()) {
+            ServerPlayer player = server.getPlayerList().getPlayer(uuid);
+            if (player != null) {
+                applyAnimalBans(player);
+            }
+        }
         for (UUID uuid : ended) {
             ServerPlayer player = server.getPlayerList().getPlayer(uuid);
             if (player != null) {

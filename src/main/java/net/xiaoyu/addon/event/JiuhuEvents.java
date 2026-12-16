@@ -10,6 +10,8 @@ import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import org.agmas.harpymodloader.component.WorldModifierComponent;
+import org.agmas.harpymodloader.events.ModifierAssigned;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
@@ -34,6 +36,18 @@ public final class JiuhuEvents {
     }
 
     public static void register() {
+        // 普通随机分配由 cannotBeAppliedTo 过滤，这里拦截强制分配与游戏中手动改修饰符。
+        ModifierAssigned.EVENT.register((player, modifier) -> {
+            if (!(player instanceof ServerPlayer sp)
+                    || modifier != pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_
+                    || !JiuhuRoles.isJiuhu(SREGameWorldComponent.KEY.get(sp.level()), sp)) {
+                return;
+            }
+            WorldModifierComponent modifiers = WorldModifierComponent.KEY.get(sp.level());
+            modifiers.removeModifier(sp.getUUID(), modifier);
+            XiaoyuAddon.LOGGER.warn("[xiaoyu] 已阻止 JEB_ 分配给酒狐: {}", sp.getGameProfile().getName());
+        });
+
         OnGameStarted.EVENT.register(JiuhuMechanics::startRound);
         OnGameEnd.EVENT.register((level, game) -> JiuhuMechanics.endRound(level));
         ServerLifecycleEvents.SERVER_STOPPING.register(JiuhuMechanics::clearRounds);

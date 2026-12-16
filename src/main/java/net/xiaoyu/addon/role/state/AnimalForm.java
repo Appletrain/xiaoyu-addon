@@ -13,28 +13,26 @@ import net.minecraft.world.entity.EntityType;
  * 这样我们不用注册自定义实体 —— 做法照搬源 Mod 的皮革噶得
  * {@code LeatherPigDisguiseRenderer}：客户端 {@code EntityType.PIG.create(level)}
  * 造一只**不入世界**的假实体，只借它的模型和动画）；</li>
- * <li>变形期间给玩家的移动类效果，制造「不同动物手感不同」的差异。</li>
+ * <li>鸡形态额外获得缓降效果。其他动物形态目前只改变外观。</li>
  * </ul>
  *
- * <p>⚠️ 这里能做到的只是**手感差异**（速度/跳跃/缓降）。玩家是同一套移动代码，
- * 「鸡真的蹦跳、猪真的摇摆」那种**动画**层面的差异来自假实体用的原版模型动画
- * （见客户端渲染器），不是改玩家移动逻辑。
+ * <p>玩家仍使用玩家移动逻辑。动物动画来自客户端假实体的原版模型，只有鸡形态额外应用缓降。
  *
  * <p>⚠️ 本枚举的 {@code ordinal()} 会被写进同步 NBT / 网络包，**只能在末尾追加**，
  * 不能插入或重排，否则旧存档的动物种类会错位。
  */
 public enum AnimalForm {
 
-    /** 鸡：飘（缓降）+ 略慢 —— 用户定案「鸡的 SLOW_FALLING 可以给」。 */
+    /** 鸡：缓降。 */
     CHICKEN(EntityType.CHICKEN, "chicken"),
 
-    /** 猪：原速略慢，最"笨重"的一档。 */
+    /** 猪：只改变外观。 */
     PIG(EntityType.PIG, "pig"),
 
-    /** 猫：跳得高，灵活。 */
+    /** 猫：只改变外观。 */
     CAT(EntityType.CAT, "cat"),
 
-    /** 狗：跑得最快。 */
+    /** 狗：只改变外观。 */
     DOG(EntityType.WOLF, "dog");
 
     private final EntityType<?> entityType;

@@ -238,14 +238,13 @@ public final class AddonSkills {
                                 return false;
                             }
 
-                            // ① 引阴阳道法（全员可听 —— except 传 null 即广播给该维度所有玩家）
+                            // ① 引阴阳道法（该维度全员可听，逐人发包避免 16 格传播限制）
                             //    用户 2026-09-16 改定：**按下 G 键这一下**换成新提取的视频背景音，
                             //    原来这里的原版钟声（SoundEvents.BELL_RESONATE）被替换掉；
                             //    同时明确「时钟的齿轮声和钟声不变」——即
                             //    AddonSounds.MOON_SUN_TICK（转动期间的齿轮滴答）与
                             //    AddonSounds.MOON_SUN_END_BELL（窗口结束钟声）一行未动。
-                            level.playSound(null, player.getX(), player.getY(), player.getZ(),
-                                    AddonSounds.MOON_SUN_CAST, SoundSource.PLAYERS, CAST_VOLUME, CAST_PITCH);
+                            broadcastSoundGlobally(level, AddonSounds.MOON_SUN_CAST, CAST_VOLUME, CAST_PITCH);
 
                             // ② 开启【日月转轮】跟随光环（用户 2026-09-15 改定）：
                             //    原来是「施放瞬间一次性给周围 5 格内的玩家发光 3 秒」，

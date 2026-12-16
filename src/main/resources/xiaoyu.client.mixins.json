@@ -15,7 +15,11 @@
     "PossessingNotSpectatorClientMixin",
     "ScreenInvoker",
     "SpectatorVisionWhilePossessingMixin",
-    "TraitorDisplayRoleMixin"
+    "TraitorHudRoleMixin",
+    "TraitorNightVisionMixin",
+    "TraitorSREClientMixin",
+    "TraitorTimeRoleMixin",
+    "TraitorTrainHudMixin"
   ],
   "injectors": {
     "defaultRequire": 1

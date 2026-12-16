@@ -13,7 +13,7 @@ import java.util.UUID;
  *
  * <h2>状态机</h2>
  * <pre>
- * WRAITH(15s) ──到期──&gt; 阵亡
+ * WRAITH(25s) ──到期──&gt; 阵亡
  *    │ 右键活人 / 尸体
  *    v
  * HOLD(30s) ──对视 10s / 蹲守 10s / 宿主消失──&gt; 阵亡
@@ -26,7 +26,7 @@ public class YouhunRoleData extends SimpleRoleData {
 
     /** 状态。 */
     public enum State {
-        /** 刚变成游魂：15 秒倒计时，期间可右键附身。 */
+        /** 刚变成游魂：25 秒倒计时，期间可右键附身。 */
         WRAITH,
         /** 附身中（活人 30 秒 / 尸体 30 秒，可被打断）。 */
         HOLD
@@ -67,7 +67,7 @@ public class YouhunRoleData extends SimpleRoleData {
     private boolean hostCorpse;
     private int eyeTicks;
     private int crouchTicks;
-    /** 造成游魂的那次**巫毒伤害来源**（15 秒到期时用它作为击杀者）。 */
+    /** 造成游魂的那次**巫毒伤害来源**（25 秒到期时用它作为击杀者）。 */
     private UUID voodooSource;
 
     public YouhunRoleData(RoleDataContext context) {
@@ -81,7 +81,7 @@ public class YouhunRoleData extends SimpleRoleData {
     /**
      * 切换状态。
      *
-     * @param ticks HOLD 时是"附身剩余 30 秒"；WRAITH 时是"存活剩余 15 秒"
+     * @param ticks HOLD 时是"附身剩余 30 秒"；WRAITH 时是"存活剩余 25 秒"
      */
     public void setState(State next, int ticks) {
         this.state = next == null ? State.WRAITH : next;
@@ -156,7 +156,7 @@ public class YouhunRoleData extends SimpleRoleData {
     /**
      * 每 tick 推进；返回是否有变化（决定是否 sync）。
      *
-     * <p>⚠️ 用户 2026-10-21 定案：**附身期间"15 秒死亡"暂停**，
+     * <p>⚠️ 用户 2026-10-21 定案：**附身期间"25 秒死亡"暂停**，
      * 所以 HOLD 状态只推 `holdTicks`，`ticks`（存活时间）**冻结**。
      */
     public boolean tick() {

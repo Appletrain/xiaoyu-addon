@@ -36,9 +36,7 @@ import java.awt.*;
  * <h2>与变形者的差异</h2>
  * <ul>
  * <li>点击发的是本模组的 {@link YaqiTransformC2SPacket}，不是 {@code MorphC2SPacket}；</li>
- * <li>不显示变形者那种"冷却剩余秒数"在头像上 —— 妖姬的变形冷却统一在技能 HUD 上体现，
- * 且用户要求的是"点头像"而不是按键触发，多一处数字反而干扰。**如果你要同款秒数显示，
- * 告诉我，我按 {@code MorphlingPlayerWidget} 的写法加上去**（它把剩余秒数画在头像左下角）。</li>
+ * <li>变形冷却显示在玩家头像上，黑雾冷却继续由官方技能 HUD 显示。</li>
  * </ul>
  */
 public class YaqiPlayerHeadWidget extends Button {

@@ -33,8 +33,8 @@ import net.xiaoyu.addon.role.catalog.YouhunRoles;
  *
  * <h2>死亡拦截（游魂的核心）</h2>
  * <ul>
- * <li>太渊受到**致死**伤害 → 不真死，转 {@code GHOST}（15 秒）。</li>
- * <li>已经在 {@code GHOST} / {@code GHOST_HOLD} → **放行**，走官方死亡（留尸体）。</li>
+ * <li>太渊受到官方判死且护盾结算后仍会阵亡 → 转成独立游魂角色（25 秒）。</li>
+ * <li>旧版 {@code GHOST} / {@code GHOST_HOLD} 状态不再生成，保留分支只为兼容与清理。</li>
  * </ul>
  * 因为只有 `AllowPlayerDeath*` 会在"会致死"时才触发，**非致死伤害（摔一下、被打退）
  * 天然不会进游魂** —— 正好符合用户 2026-10-20 的确认。
@@ -79,6 +79,10 @@ public final class TaiyuanEvents {
             if (victim == null || victim.level() == null || SRE.isLobby) {
                 return true;
             }
+            // 强制阵亡会忽略取消结果；先跳过宿主替抗和旧状态转换，留给阵亡后清理。
+            if (ForceDeathContext.isForced(victim)) {
+                return true;
+            }
             // ★ 被附身的宿主被杀 —— **只在这里判定，不拦伤害**。
             //   用户 2026-10-21：这游戏的击杀是"直接判死"（刀/警棍左键、处决、巫毒），
             //   不是血量机制，所以拦截点必须在死亡事件上。
@@ -100,8 +104,13 @@ public final class TaiyuanEvents {
                         && hostSp.getUUID().equals(tyDbg.getPossessTarget())) {
                     if (killer instanceof ServerPlayer killerSp
                             && !TaiyuanMechanics.isTrueKiller(killerSp)) {
-                        TaiyuanMechanics.absorbForHost(ty, hostSp, killerSp);
-                        return false;   // 宿主不死，太渊转游魂
+                        if (TaiyuanMechanics.absorbForHost(ty, hostSp, killerSp)) {
+                            return false;   // 宿主不死，太渊已成功转游魂
+                        }
+                        XiaoyuAddon.LOGGER.error(
+                                "[太渊上卿] 替抗转游魂失败，放行宿主原阵亡: host={} taiyuan={}",
+                                hostSp.getName().getString(), ty.getName().getString());
+                        return true;
                     }
                     // 杀手 / 环境致死：宿主死，太渊被迫脱离进入里世界
                     TaiyuanMechanics.detachToRealm(ty, tyDbg);
@@ -141,6 +150,9 @@ public final class TaiyuanEvents {
         //    太渊本体的死亡统一交给带 killer 的 ① 与护盾后的 ⑦。
         AllowPlayerDeath.EVENT.register((player, deathReason) -> {
             if (player == null || player.level() == null || SRE.isLobby) {
+                return true;
+            }
+            if (ForceDeathContext.isForced(player)) {
                 return true;
             }
             if (player instanceof ServerPlayer sp && !TaiyuanMechanics.isReallyDying(sp)) {
@@ -484,6 +496,10 @@ public final class TaiyuanEvents {
         if (!(victim instanceof ServerPlayer sp)) {
             return true;
         }
+        // forceKillPlayer 会忽略 AfterShield 的取消值，强制阵亡必须保持真实阵亡。
+        if (ForceDeathContext.isForced(sp)) {
+            return true;
+        }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(sp.level());
         // 已经转成游魂（第一次调用就改了职业）⇒ 第二次调用直接放行，天然去重
         if (!TaiyuanRoles.isTaiyuan(game, sp)) {
@@ -507,7 +523,11 @@ public final class TaiyuanEvents {
         }
         XiaoyuAddon.LOGGER.info("[太渊上卿] 护盾结算后仍会死 → 转游魂: {} (state={})",
                 sp.getName().getString(), state);
-        TaiyuanMechanics.enterGhost(sp, data, killer);
+        if (!TaiyuanMechanics.enterGhost(sp, data, killer)) {
+            XiaoyuAddon.LOGGER.error("[太渊上卿] 转游魂失败，放行原阵亡: {}",
+                    sp.getName().getString());
+            return true;
+        }
         return false;
     }
 

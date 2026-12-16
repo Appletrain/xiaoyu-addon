@@ -25,12 +25,11 @@ import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
  *
  * <h2>状态语义（用户定案 2026-10-16）</h2>
  * <ul>
- * <li>变形持续 {@link YaqiRoleData#ANIMAL_DURATION_TICKS}（20 秒）；**只挡阵亡**，不是原版血量；</li>
+ * <li>变形持续 {@link YaqiRoleData#ANIMAL_DURATION_TICKS}（20 秒），仍可被正常击杀；鸡形态获得缓降；</li>
  * <li>被**其他妖姬再变一次**：重新随机物种 + **倒计时重置为 20 秒**（用户定案）。</li>
  * </ul>
  *
- * <p>「只挡阵亡」由 {@code YaqiEvents} 挂的 {@code AllowPlayerDeathWithKiller} /
- * {@code AllowPlayerDeath} 实现：处于本状态的玩家，其阵亡被取消。
+ * <p>本状态不拦截阵亡。目标阵亡后由 {@code OnPlayerDeath} 清理状态与效果。
  *
  * <p>⚠️ 本表只在服务端权威维护；客户端的渲染状态走
  * {@link net.xiaoyu.addon.network.YaqiAnimalSyncPayload} 同步，不要直接读这张表。
@@ -96,7 +95,7 @@ public final class YaqiAnimalState {
     }
 
     /**
-     * 是否正处于变形状态（用于免死判定）。
+     * 是否正处于变形状态（用于限制物品使用）。
      *
      * <p>参数取 {@code Player} 而不是 {@code ServerPlayer}：源 Mod 的阵亡事件
      * （{@code AllowPlayerDeath} / {@code AllowPlayerDeathWithKiller}）回调里给的就是
