@@ -61,6 +61,6 @@ public abstract class TraitorMoodMixin {
     }
 
     private boolean xiaoyu$isTraitor() {
-        return this.player != null && Traitors.isTraitor(this.player.getUUID());
+        return this.player != null && Traitors.isTraitor(this.player);
     }
 }

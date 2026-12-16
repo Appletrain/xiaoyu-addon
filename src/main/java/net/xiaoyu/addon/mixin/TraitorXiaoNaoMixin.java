@@ -48,7 +48,7 @@ public class TraitorXiaoNaoMixin {
     @Inject(method = "canBeXiaonao", at = @At("HEAD"), cancellable = true)
     private void xiaoyu$traitorVictimNotXiaoNao(Player victim, Player killer, ResourceLocation deathReason,
             CallbackInfoReturnable<Boolean> cir) {
-        if (victim != null && Traitors.isTraitor(victim.getUUID())) {
+        if (victim != null && Traitors.isTraitor(victim)) {
             cir.setReturnValue(true);
         }
     }
@@ -66,7 +66,7 @@ public class TraitorXiaoNaoMixin {
      */
     @Inject(method = "getMaxSprintTime(Lnet/minecraft/world/entity/player/Player;)I", at = @At("HEAD"), cancellable = true)
     private void xiaoyu$traitorInfiniteSprint(Player player, CallbackInfoReturnable<Integer> cir) {
-        if (player != null && Traitors.isTraitor(player.getUUID())) {
+        if (player != null && Traitors.isTraitor(player)) {
             cir.setReturnValue(Integer.MAX_VALUE);
         }
     }

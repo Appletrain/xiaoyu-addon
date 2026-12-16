@@ -8,10 +8,11 @@ import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
+import io.wifi.starrailexpress.event.OnDeathWithBody;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.game.ShopContent;
-import io.wifi.starrailexpress.api.TMMRoles;
+import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
@@ -48,7 +49,7 @@ import net.xiaoyu.addon.role.state.HuangRoleData;
  * <li>由 {@code mixin\TraitorFactionMixin} 改写胜负人头与 {@code isKillerTeam}，
  *     {@code mixin\TraitorXiaoNaoMixin} 豁免小脑。</li>
  * </ul>
- * 已知差异（README §11.10）：客户端身份显示、结算名单分栏仍按角色对象算，他排在好人那一栏。
+ * 结算按中立展示，局内仍沿用原职业。
  *
  * <p>目标限定**平民阵营**（警长不算，沿用「复制/继承只对平民」的口径）；拉起后刀是保底人人有，
  * 商店里每样再各给一个（没商店就只给刀）。
@@ -64,7 +65,7 @@ public final class WanyeBloodMechanic {
     /**
      * 每次施放的金币消耗（2026-11-02 用户定案 200，2026-11-03 改为 100）。
      *
-     * <p>口径：先验后扣 —— 余额不足直接拒绝并提示，不进复活流程；真正扣款放在拉起成功之后，
+     * <p>口径：先验后扣 —— 余额不足直接拒绝并提示，不进复活流程；预扣后按复活结果结算，
      * 这样「点了但目标不对/次数用完」不会白花钱。
      */
     public static final int BLOOD_COST = 100;
@@ -105,7 +106,8 @@ public final class WanyeBloodMechanic {
      * 也是 SPECTATOR）、上一局遗留尸体，都会被当成「可复活」。这里只认官方 {@code OnPlayerDeath}
      * 真实派发过的死亡（官方判死路径 {@code GameUtils.killPlayer} 才会触发），回合结束清空。
      */
-    private static final Set<UUID> DIED_THIS_ROUND = ConcurrentHashMap.newKeySet();
+    private static final java.util.Map<UUID, UUID> PENDING_BODY = new ConcurrentHashMap<>();
+    private static final java.util.Map<UUID, UUID> CONFIRMED_BODY = new ConcurrentHashMap<>();
 
     /**
      * 正在被拉起的玩家（防重入）。
@@ -115,6 +117,7 @@ public final class WanyeBloodMechanic {
      * {@code hasBloodTarget} 检查（它在流程最末尾才写入），于是各自复活一次、各扣一次钱。
      * 这里用「按死者 UUID」的短锁把整段流程串行化，第一次没跑完之前第二次直接拒绝。
      */
+    private static final Set<UUID> ACTIVE_CASTERS = ConcurrentHashMap.newKeySet();
     private static final Set<UUID> REVIVING = ConcurrentHashMap.newKeySet();
 
     /**
@@ -130,42 +133,26 @@ public final class WanyeBloodMechanic {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) ->
                 onUseEntity(player, entity));
         // 只记录「官方判死」过的玩家：复活时必须命中这张表，见 tryBlood
-        OnPlayerDeath.EVENT.register((p, deathReason) -> {
-            if (p != null) {
-                DIED_THIS_ROUND.add(p.getUUID());
+        // SRE 先生成尸体再判死，两次事件配对后才给当前尸体复活资格。
+        OnDeathWithBody.EVENT.register((victim, killer, reason, body) -> {
+            if (victim instanceof ServerPlayer && body != null) {
+                PENDING_BODY.put(victim.getUUID(), body.getUUID());
             }
-            // 诊断（排查「荒死亡不掉枪」用，稳定后可删）：官方掉枪在 NRDeathEvents 的 OnPlayerDeath 里，
-            // 只清 `左轮类 / DropRevolverWhenDead` 的物品；这里把荒阵亡瞬间的背包与尸体情况打出来，
-            // 就能判断是「枪已经在尸体里」「根本没走到这段」还是「枪不是左轮类型」。
-            if (p instanceof ServerPlayer sp
-                    && SREGameWorldComponent.KEY.get(sp.level()).isRole(sp, HuangRoles.HUANG)) {
-                int revolvers = 0;
-                int stacks = 0;
-                for (ItemStack stack : sp.getInventory().items) {
-                    if (!stack.isEmpty()) {
-                        stacks++;
-                        if (stack.is(TMMItems.REVOLVER)) {
-                            revolvers++;
-                        }
-                    }
-                }
-                boolean body = false;
-                for (PlayerBodyEntity b : sp.level().getEntitiesOfClass(PlayerBodyEntity.class,
-                        sp.getBoundingBox().inflate(8.0))) {
-                    if (sp.getUUID().equals(b.getPlayerUuid())) {
-                        body = true;
-                        break;
-                    }
-                }
-                XiaoyuAddon.LOGGER.info("[xiaoyu] 荒阵亡：背包左轮 {} 件 / 非空物品 {} 件 / 附近已生成他的尸体={} / 死因={}",
-                        revolvers, stacks, body, deathReason);
-            }
+        });
+        OnPlayerDeath.EVENT.register((player, reason) -> {
+            if (!(player instanceof ServerPlayer)) return;
+            UUID id = player.getUUID();
+            UUID body = PENDING_BODY.remove(id);
+            if (body == null) CONFIRMED_BODY.remove(id);
+            else CONFIRMED_BODY.put(id, body);
         });
     }
 
-    /** 回合结束清空「本局死过」名单（静态表是进程级的，不清会带到下一局）。 */
     public static void clearDeaths() {
-        DIED_THIS_ROUND.clear();
+        ACTIVE_CASTERS.clear();
+        REVIVING.clear();
+        PENDING_BODY.clear();
+        CONFIRMED_BODY.clear();
         LAST_TOUCH.clear();
     }
 
@@ -213,7 +200,13 @@ public final class WanyeBloodMechanic {
         // 施放者必须是活人（2026-11-02 用户报：「荒阵亡后变成旁观，右键尸体还能复活」）：
         // 职业不会因为阵亡就被摘掉（`isRole(caster, HUANG)` 对旁观者同样为真），
         // 所以入口那层「是不是荒」拦不住死人。官方判活的工具函数把 SPECTATOR 当死，正合这里。
-        if (!GameUtils.isPlayerAliveAndSurvival(caster)) {
+        var match = SREGameWorldComponent.KEY.get(caster.level());
+        if (!match.isRunning() || !match.isRole(caster, HuangRoles.HUANG)
+                || body.level() != caster.level() || body.isRemoved() || body.getPlayerUuid() == null
+                || (body.getComponent() != null && body.getComponent().isFakeBody)) {
+            return false;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(caster) || MatchRestStateApi.isResting(caster)) {
             XiaoyuAddon.LOGGER.info("[xiaoyu] 万业真血拒绝：施放者已阵亡 caster={} 状态={}",
                     caster.getGameProfile().getName(), caster.gameMode.getGameModeForPlayer());
             return false;
@@ -236,29 +229,15 @@ public final class WanyeBloodMechanic {
                 : body.level().getServer().getPlayerList().getPlayer(body.getPlayerUuid());
         // 必须「本局真的死过」：中途观战加入 / 被附身（POSSESSING 也是 SPECTATOR）/
         // 上一局遗留的尸体，都不在这张表里，一律拒绝
-        if (dead == null || !dead.isSpectator() || !DIED_THIS_ROUND.contains(dead.getUUID())
+        if (dead == null || !BloodRules.eligible(body.getUUID().equals(CONFIRMED_BODY.get(dead.getUUID())),
+                GameUtils.isPlayerEliminated(dead), dead.isSpectator(), MatchRestStateApi.isResting(dead))
                 || data.hasBloodTarget(dead.getUUID()) || Traitors.isTraitor(dead.getUUID())) {
             caster.displayClientMessage(Component.translatable("message.xiaoyu.huang.blood_invalid")
                     .withStyle(ChatFormatting.RED), true);
             return false;
         }
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(caster.level());
-        // 用户定案（2026-11-01）：**复活对象只看阵营** —— 平民阵营，警长不算。
-        // 之前要求「技能在门禁表里」，结果平民/医生这类没有统一技能的角色拉不起来；
-        // 现在放宽到阵营，技能只决定「拉起来以后还能不能继承他的能力」，不再是入场券。
-        //
-        // 取职业为什么不用 gameWorld.isRole(dead, TMMRoles.CIVILIAN)：官方那个是**对象同一性**比较，
-        // 而且只查当前 level 的名册；实测一局 10 人里几乎没有纯平民（都是模组角色），
-        // 按同一性判会出现「任何尸体都拉不起来」。改按职业对象判，并用 RoleUtils.getPlayerRole
-        // 取职业（它能拿到死人身上的职业）。
-        SRERole deadRole = org.agmas.noellesroles.utils.RoleUtils.getPlayerRole(dead);
-        if (deadRole == null) {
-            // 次选：按尸体所在世界的名册查（阵亡的人可能已被传去别的维度/观众席）
-            deadRole = SREGameWorldComponent.KEY.get(dead.level()).getRole(dead);
-        }
-        if (deadRole == null) {
-            deadRole = gameWorld.getRole(dead);
-        }
+        // 休息区可能跨维度。始终按当前对局名册查 UUID，不接受已经退出对局的旁观者。
+        SRERole deadRole = match.getRole(dead.getUUID());
         boolean civilian = deadRole != null && deadRole.isInnocent() && !deadRole.isVigilanteTeam();
         if (!civilian) {
             XiaoyuAddon.LOGGER.info("[xiaoyu] 万业真血拒绝：目标={} 职业={} 世界={} 旁观={}",
@@ -276,7 +255,7 @@ public final class WanyeBloodMechanic {
         // SRERole#getName() 返回的是 translatable("announcement.star.role.<path>")，把它原样塞进
         // 翻译参数里，客户端收到后按玩家自己的语言解析。以前在这里调 getString()：服务端没有
         // 客户端语言表，只能拿到 en_us（或原始键名），所以玩家看到「(...)」里是英文职业名。
-        Component originalName = original != null ? original.getName() : Component.literal("?");
+        Component originalName = original.getName();
         // 商品派发（用户定案 2026-11-01，15:36 明确「还是要给的」）：刀是保底，谁都有；商店另外算。
         // 有商店 → 商店里每样物品给一个（保留职业之后商店本身也还能买，相当于先给一份起手货）；
         // 没商店 → 空表，只给刀。
@@ -303,16 +282,13 @@ public final class WanyeBloodMechanic {
                     }
                 }
             }
-        } catch (Throwable t) {
+        } catch (RuntimeException t) {
             XiaoyuAddon.LOGGER.warn("[荒] 读取 {} 的商店失败，按「没有商店」处理: {}",
                     original.getIdentifier(), t.toString());
         }
         XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 的商店商品解析出 {} 件（各发一份）",
                 original.getIdentifier(), shopGifts.size());
 
-        // 施放成本：100 金币（2026-11-03 定案）。用户 2026-12-06 口径：**全部前置校验通过后才扣**。
-        // 余额检查放在最前（余额不足连锁都不进），真正扣款放在「开始动世界」的第一行 ——
-        // 这样校验失败一分不扣；复活阶段一旦抛异常就立刻退回，不会留下「扣了钱但没复活」。
         SREPlayerShopComponent casterShop = SREPlayerShopComponent.KEY.get(caster);
         if (casterShop.balance < BLOOD_COST) {
             XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 金币不足（{} < {}），拒绝施放",
@@ -322,40 +298,42 @@ public final class WanyeBloodMechanic {
             return false;
         }
 
-        // 从这里开始才是「会改变世界」的部分：先按死者 UUID 上锁（同 tick 连点 / 重复尸体都进不来），
-        // 再占名额、扣钱，最后才复活。
-        if (!REVIVING.add(dead.getUUID())) {
+        // 两个维度分别防止一名荒嵌套拉起多人，以及同一目标被两个入口抢占。
+        if (!ACTIVE_CASTERS.add(caster.getUUID())) return false;
+        try {
+            if (!REVIVING.add(dead.getUUID())) return false;
+            try {
+                return revive(caster, dead, body, data, casterShop, original, originalName, shopGifts);
+            } finally {
+                REVIVING.remove(dead.getUUID());
+            }
+        } finally {
+            ACTIVE_CASTERS.remove(caster.getUUID());
+        }
+    }
+
+    private static boolean revive(ServerPlayer caster, ServerPlayer dead, PlayerBodyEntity body,
+                                  HuangRoleData data, SREPlayerShopComponent casterShop, SRERole original,
+                                  Component originalName, List<ItemStack> shopGifts) {
+        // 预扣避免复活回调同时消费余额。官方入口会把休息区玩家迁回对局维度。
+        boolean revived = BloodRules.settle(BLOOD_COST, casterShop::addToBalance,
+                () -> GameUtils.revivePlayer(dead, body.getX(), body.getY(), body.getZ()),
+                () -> dead.level() == caster.level() && !MatchRestStateApi.isResting(dead)
+                        && GameUtils.isPlayerAliveAndSurvival(dead),
+                failure -> XiaoyuAddon.LOGGER.error("[荒] 官方复活回调异常，核对目标状态 {}", dead.getUUID(), failure));
+        if (!revived) {
+            casterShop.sync();
+            XiaoyuAddon.LOGGER.warn("[荒] 复活未完成，已退还金币并保留名额 {}", dead.getUUID());
             return false;
         }
-        try {
-            data.addBloodTarget(dead.getUUID());
-            casterShop.addToBalance(-BLOOD_COST);
-            casterShop.sync();
 
-            // 官方复活链路（与医生除颤器一致）：清惩罚/除颤器、恢复重力、传送、切冒险模式、写回放
-            double x = body.getX();
-            double y = body.getY();
-            double z = body.getZ();
-            try {
-                GameUtils.revivePlayer(dead, x, y, z);
-                dead.setHealth(dead.getMaxHealth());
-            } catch (Throwable t) {
-                // 复活本身失败：把钱退回去，名额保持已消耗（避免反复点击诱发同一个异常）
-                casterShop.addToBalance(BLOOD_COST);
-                casterShop.sync();
-                XiaoyuAddon.LOGGER.error("[荒] 万业真血：复活 {} 时抛异常，已退回 {} 金币",
-                        dead.getGameProfile().getName(), BLOOD_COST, t);
-                return false;
-            }
-            // 同一名死者的尸体可能不止一具（重复击杀 / 外部系统补刀）：全部清掉，
-            // 否则第二具尸体还能再被右键一次，就是用户看到的「两个同一个人」。
-            discardBodiesOf(dead, body);
-
-
-        // 背包与金币在复活时清空（2026-11-02 用户定案：「被荒复活后的玩家，清空背包物品和金币」）。
-        // 不清的话，被拉起来的人还带着死前那一包平民物资、还能接着花平民任务攒下的金币 ——
-        // 等于「转成杀手侧的同时白拿一份旧资产」。刀与商店起手货在下面重新发。
-        // 注意用 clearContent()（Container 接口里的「清空全部槽位」），Player#getInventory() 上没有 clear()。
+        // 先提交本局归属与名额，通知失败也不能再次复活或重复发放。
+        CONFIRMED_BODY.remove(dead.getUUID());
+        Traitors.mark(dead.getUUID(), caster.getUUID(), original.identifier());
+        data.addBloodTarget(dead.getUUID());
+        casterShop.sync();
+        dead.setHealth(dead.getMaxHealth());
+        discardBodiesOf(dead, body);
         dead.getInventory().clearContent();
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(dead);
         shop.setBalance(0);
@@ -366,7 +344,6 @@ public final class WanyeBloodMechanic {
         // xiaoyu:huang_thrall 就是这个问题）。现在保留原职业，只把「他算哪边的人」记进
         // Traitors，由 mixin\TraitorFactionMixin / TraitorXiaoNaoMixin 在读取点按玩家改写：
         //   胜负人头、isKillerTeam、队友可见、小脑豁免。
-        Traitors.mark(dead);
         // 名单必须立刻同步：客户端靠它判「谁是杀手侧」（本能高亮、结算名单分栏）。
         // 不同步的话服务端内部判定是对的，但玩家屏幕上他还是好人 —— 见 TraitorListS2C / TraitorRosterClient。
         Traitors.sync(dead.getServer());
@@ -414,9 +391,6 @@ public final class WanyeBloodMechanic {
         XiaoyuAddon.LOGGER.info("[荒] 万业真血：{} 拉起了 {}", caster.getGameProfile().getName(),
                 dead.getGameProfile().getName());
         return true;
-        } finally {
-            REVIVING.remove(dead.getUUID());
-        }
     }
 
     /**

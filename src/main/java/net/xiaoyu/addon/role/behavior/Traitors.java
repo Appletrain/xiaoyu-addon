@@ -9,6 +9,8 @@ import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.network.TraitorListS2C;
 
 import java.util.ArrayList;
+import java.util.Map;
+import net.minecraft.resources.ResourceLocation;
 import java.util.Collection;
 import java.util.List;
 import java.util.Set;
@@ -26,7 +28,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>所以这里只记一张 UUID 表，阵营判定在几个关键入口按玩家改：
  * <ul>
  *   <li>{@code SREGameWorldComponent#canIncreaseSurvivingInnocents} → false（不计入好人存活）</li>
- *   <li>{@code canIncreaseSurvivingKillers} <b>不包</b>：设计口径是「归属中立偏杀手阵营」，
+ *   <li>{@code canIncreaseSurvivingKillers} → false：设计口径是「归属中立偏杀手阵营」，
  *       与官方 wind_yaose 同类，官方杀手中立一律不算杀手存活；真杀手全灭即判好人胜（2026-12-09 定案）</li>
  *   <li>{@code SREGameWorldComponent#isKillerTeam(UUID|Player)} / {@code isKillerTeamStatic} → true</li>
  *   <li>{@code SREGameWorldComponent#isInnocent(UUID|Player)} → false（他不再算好人一侧；
@@ -46,24 +48,49 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class Traitors {
 
-    private static final Set<UUID> TRAITORS = ConcurrentHashMap.newKeySet();
+    private record Conversion(UUID caster, ResourceLocation originalRole) {}
+    private static final Map<UUID, Conversion> TRAITORS = new ConcurrentHashMap<>();
+    // 单人游戏两端共用进程，客户端断线和结算不得清掉服务端权威状态。
+    private static volatile Set<UUID> clientRoster = Set.of();
 
     private Traitors() {
     }
 
     /** 把一个玩家记成杀手侧。重复调用无副作用（同一局里同一个人被拉第二次不会重复计）。 */
-    public static void mark(Player player) {
-        if (player != null) {
-            TRAITORS.add(player.getUUID());
-        }
+    static void mark(UUID id, UUID caster, ResourceLocation originalRole) {
+        TRAITORS.putIfAbsent(id, new Conversion(caster, originalRole));
     }
 
     public static boolean isTraitor(UUID id) {
-        return id != null && TRAITORS.contains(id);
+        return id != null && TRAITORS.containsKey(id);
+    }
+
+    public static boolean onClient(UUID id) {
+        return id != null && clientRoster.contains(id);
     }
 
     public static boolean isTraitor(Player player) {
-        return player != null && TRAITORS.contains(player.getUUID());
+        return player != null && (player.level().isClientSide()
+                ? onClient(player.getUUID()) : isTraitor(player.getUUID()));
+    }
+
+    /** 同一职业的其他玩家必须沿用原判定，倒戈者两边都不撑局。 */
+    public static boolean countsForSurvival(boolean original, UUID id) {
+        return original && !isTraitor(id);
+    }
+
+    /** 仅在官方已判杀手胜时检查，保留其他中立职业的胜负流程。 */
+    public static <T> boolean onlyTraitorsAlive(Iterable<T> players,
+                                               java.util.function.Predicate<T> eliminated,
+                                               java.util.function.Function<T, UUID> id) {
+        if (TRAITORS.isEmpty()) return false;
+        boolean found = false;
+        for (T player : players) {
+            if (eliminated.test(player)) continue;
+            if (!isTraitor(id.apply(player))) return false;
+            found = true;
+        }
+        return found;
     }
 
     public static int size() {
@@ -72,7 +99,7 @@ public final class Traitors {
 
     /** 当前名单快照（顺序稳定，便于日志与发包）。 */
     public static List<UUID> snapshot() {
-        return List.copyOf(TRAITORS);
+        return List.copyOf(TRAITORS.keySet());
     }
 
     /**
@@ -82,10 +109,7 @@ public final class Traitors {
      * 增量合并一旦丢包就会永久错记，而全量最多错一个包的时间。
      */
     public static void replaceAll(Collection<UUID> ids) {
-        TRAITORS.clear();
-        if (ids != null) {
-            TRAITORS.addAll(ids);
-        }
+        clientRoster = Set.copyOf(ids);
     }
 
     /** 广播全量名单给服务端当前所有玩家（mark 之后调用）。 */
@@ -123,7 +147,7 @@ public final class Traitors {
      * 清空并广播空名单（**新一局开始时**调用，见 {@code AddonRoundCleanup#tick}）。
      *
      * <h2>为什么结束时不广播、非要等下一局开始</h2>
-     * 结束画面 {@code RoundTextRenderer} 要按名单把倒戈者排进杀手那一栏，这一屏在对局结束后
+     * 结束画面 {@code RoundTextRenderer} 要按名单把倒戈者排进中立栏，这一屏在对局结束后
      * 还要继续显示；结束时就给客户端推空名单，倒戈者会当场「跳回」好人栏。所以两端分工：
      * <ul>
      *   <li>服务端：结束那一刻就 {@link #clear()}（后面没人再用它算胜负）；</li>
@@ -138,7 +162,7 @@ public final class Traitors {
 
     /** 供调试命令打印用（稳定顺序）。 */
     public static List<UUID> sorted() {
-        List<UUID> list = new ArrayList<>(TRAITORS);
+        List<UUID> list = new ArrayList<>(TRAITORS.keySet());
         list.sort(UUID::compareTo);
         return list;
     }

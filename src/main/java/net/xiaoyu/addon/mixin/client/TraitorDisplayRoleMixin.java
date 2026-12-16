@@ -1,43 +1,26 @@
 package net.xiaoyu.addon.mixin.client;
 
-import com.llamalad7.mixinextras.injector.ModifyReturnValue;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.level.Level;
+import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
+import io.wifi.starrailexpress.client.gui.NocturnalBlackoutLighting;
+import io.wifi.starrailexpress.client.gui.TimeRenderer;
+import io.wifi.starrailexpress.client.gui.TrainHudChrome;
+import net.minecraft.client.Minecraft;
 import net.xiaoyu.addon.client.TraitorDisplayRole;
 import net.xiaoyu.addon.role.behavior.Traitors;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 
-import java.util.UUID;
-
-@Mixin(SREGameWorldComponent.class)
+/** 只在本地玩家的显示入口使用副本，不能全局替换职业查询，否则原职业技能会丢失。 */
+@Mixin({SREClient.class, HudMoodRenderer.class, TimeRenderer.class,
+        TrainHudChrome.class, NocturnalBlackoutLighting.class})
 public abstract class TraitorDisplayRoleMixin {
-
-    @Shadow
-    @Final
-    private Level world;
-
-    @ModifyReturnValue(method = "getRole(Lnet/minecraft/world/entity/player/Player;)Lio/wifi/starrailexpress/api/SRERole;",
-            at = @At("RETURN"))
-    private SRERole xiaoyu$displayRole(SRERole original, Player player) {
-        if (original == null || player == null || !world.isClientSide() || !Traitors.isTraitor(player.getUUID())) {
-            return original;
-        }
-        SRERole replaced = TraitorDisplayRole.copyOf(original);
-        return replaced != null ? replaced : original;
-    }
-
-    @ModifyReturnValue(method = "getRole(Ljava/util/UUID;)Lio/wifi/starrailexpress/api/SRERole;",
-            at = @At("RETURN"))
-    private SRERole xiaoyu$displayRoleById(SRERole original, UUID id) {
-        if (original == null || id == null || !world.isClientSide() || !Traitors.isTraitor(id)) {
-            return original;
-        }
-        SRERole replaced = TraitorDisplayRole.copyOf(original);
-        return replaced != null ? replaced : original;
+    @ModifyExpressionValue(method = {"resolveCanUseInstinct", "hasInstinctNightVision", "renderHud",
+            "resolveStatusBarStartY", "detectLocalHunterNightVision"}, at = @At(value = "INVOKE",
+            target = "Lio/wifi/starrailexpress/cca/SREGameWorldComponent;getRole(Lnet/minecraft/world/entity/player/Player;)Lio/wifi/starrailexpress/api/SRERole;"))
+    private static SRERole xiaoyu$localDisplay(SRERole original) {
+        return Traitors.isTraitor(Minecraft.getInstance().player) ? TraitorDisplayRole.copyOf(original) : original;
     }
 }

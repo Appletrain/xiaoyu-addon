@@ -19,7 +19,7 @@ import java.util.Map;
  * </ul>
  * 角色对象是**按职业共享**的，不能直接改（会把同职业的其他人一起改了）。所以这里做一份
  * 「同 id / 同颜色 / 同心情」的副本，只把阵营标志和体力条改掉，由
- * {@code mixin\client\TraitorDisplayRoleMixin} 在客户端把 {@code getRole(...)} 的返回值换掉。
+ * {@code mixin\client\TraitorDisplayRoleMixin} 只在本地 HUD 与夜视入口使用显示副本。
  *
  * <h2>为什么 canUseKiller 故意留 false</h2>
  * 改成 true 会让客户端把商店货架切成杀手货架（用户明确说「杀手商店不用」），

@@ -14,6 +14,7 @@
     "SkinBroadcastMixin",
     "TaiyuanDeathGuardMixin",
     "TraitorFactionMixin",
+    "TraitorSurvivalMixin",
     "TraitorLastStandCountMixin",
     "TraitorMoodMixin",
     "TraitorTaskRewardMixin",

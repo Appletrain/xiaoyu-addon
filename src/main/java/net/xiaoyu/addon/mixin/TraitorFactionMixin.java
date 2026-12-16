@@ -11,28 +11,33 @@ import java.util.UUID;
 
 @Mixin(SREGameWorldComponent.class)
 public abstract class TraitorFactionMixin {
+    @org.spongepowered.asm.mixin.Shadow
+    @org.spongepowered.asm.mixin.Final
+    private net.minecraft.world.level.Level world;
+
+    private boolean xiaoyu$isConverted(UUID id) {
+        return world.isClientSide() ? Traitors.onClient(id) : Traitors.isTraitor(id);
+    }
+
+    @WrapMethod(method = "isNeutralForKiller")
+    private boolean xiaoyu$neutralAlly(Player player, Operation<Boolean> original) {
+        return Traitors.isTraitor(player) || original.call(player);
+    }
 
     @WrapMethod(method = "canIncreaseSurvivingInnocents")
     private boolean xiaoyu$traitorNotCountedAsInnocent(Player player, Operation<Boolean> original) {
         return !Traitors.isTraitor(player) && original.call(player);
     }
 
-    /*
-     * 这里**故意不**包 canIncreaseSurvivingKillers。
-     *
-     * 倒戈者的设计口径是「归属中立偏杀手阵营，随杀手阵营获胜」（2026-12-09 用户定案），
-     * 与官方 wind_yaose（ModRoles.java:422-428，setNeutrals(true).setNeutralForKiller(true)、
-     * canUseKiller=false）同类：官方 SRERole#isKiller() 把 isNeutrals / isNeutralForKiller 都排除，
-     * 所以杀手中立一律不算「杀手存活」。
-     *
-     * 后果照官方走：真杀手全灭的瞬间 SREMurderGameMode.tickServerGameLoop（:461）判 PASSENGERS，
-     * 倒戈者即使活着、握着刀也判负。官方全仓只有辉夜（THKaguyaRole:52）和妹红（THMokouRole:23）
-     * 重写存活计数，理由都是「死亡后复活」，我们没有这个机制，不该借那条特例。
-     */
+    @WrapMethod(method = "canIncreaseSurvivingKillers")
+    private boolean xiaoyu$excludeConvertedKiller(net.minecraft.server.level.ServerPlayer player,
+                                                  Operation<Boolean> original) {
+        return !Traitors.isTraitor(player) && original.call(player);
+    }
 
     @WrapMethod(method = "isKillerTeam(Ljava/util/UUID;)Z")
     private boolean xiaoyu$traitorIsKillerTeamByUuid(UUID id, Operation<Boolean> original) {
-        return Traitors.isTraitor(id) || original.call(id);
+        return xiaoyu$isConverted(id) || original.call(id);
     }
 
     @WrapMethod(method = "isKillerTeam(Lnet/minecraft/world/entity/player/Player;)Z")
@@ -47,7 +52,7 @@ public abstract class TraitorFactionMixin {
 
     @WrapMethod(method = "isInnocent(Ljava/util/UUID;)Z")
     private boolean xiaoyu$traitorNotInnocentByUuid(UUID id, Operation<Boolean> original) {
-        return !Traitors.isTraitor(id) && original.call(id);
+        return !xiaoyu$isConverted(id) && original.call(id);
     }
 
     @WrapMethod(method = "isInnocent(Lnet/minecraft/world/entity/player/Player;)Z")
