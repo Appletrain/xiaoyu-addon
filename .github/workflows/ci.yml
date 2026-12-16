@@ -83,33 +83,9 @@ jobs:
           target_sre = libs / f"star_rail_express-{props.get('sre_version', '5.0.0')}.jar"
           target_core = libs / f"habitrain_core-{props.get('habitrain_core_version', '2.1.2')}.jar"
 
-          # Fast path: fetch L1 & L2 JARs from public appletrain-workspace latest-build release
-          got_sre = False
-          got_core = False
-          try:
-              rel = gh_api_json("https://api.github.com/repos/Appletrain/appletrain-workspace/releases/tags/latest-build")
-              for asset in rel.get("assets", []):
-                  name = asset.get("name", "")
-                  if name.endswith("-sources.jar") or not name.endswith(".jar"):
-                      continue
-                  if name.startswith("star_rail_express-") and not got_sre:
-                      print(f"Downloading {name} from appletrain-workspace latest-build...")
-                      dreq = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "appletrain-xiaoyu-ci"})
-                      with urllib.request.urlopen(dreq, timeout=120) as dresp:
-                          target_sre.write_bytes(dresp.read())
-                      got_sre = True
-                  elif name.startswith("habitrain_core-") and not got_core:
-                      print(f"Downloading {name} from appletrain-workspace latest-build...")
-                      dreq = urllib.request.Request(asset["browser_download_url"], headers={"User-Agent": "appletrain-xiaoyu-ci"})
-                      with urllib.request.urlopen(dreq, timeout=120) as dresp:
-                          target_core.write_bytes(dresp.read())
-                      got_core = True
-          except Exception as exc:
-              print(f"Fast-path latest-build fetch unavailable ({exc}); falling back to Plan A source build...")
-
-          # Plan A fallback: build public L1 -> L2 from source via publishToMavenLocal
-          if not (got_sre and got_core):
-              ws = Path("/tmp/appletrain-upstream")
+          # 同版本号的滚动产物可能缺少新接口，按提交构建两层依赖。
+          def build_upstream():
+              ws = Path(os.environ["RUNNER_TEMP"]) / "appletrain-upstream"
               (ws / "shared-libs").mkdir(parents=True, exist_ok=True)
               (ws / "dist").mkdir(parents=True, exist_ok=True)
               (ws / "mods").mkdir(parents=True, exist_ok=True)
@@ -123,15 +99,17 @@ jobs:
                           dest.write_bytes(dresp.read())
 
               upstream = [
-                  ("star-rail-express", "Appletrain/star-rail-express"),
-                  ("habitrain-core", "Appletrain/StarRail-Express-Further-modifications"),
+                  ("star-rail-express", "Appletrain/star-rail-express", props["sre_commit"]),
+                  ("habitrain-core", "Appletrain/StarRail-Express-Further-modifications", props["habitrain_core_commit"]),
               ]
-              for mod_id, repo in upstream:
+              for mod_id, repo, sha in upstream:
                   mod_dir = ws / "mods" / mod_id
-                  subprocess.run(
-                      ["git", "clone", "--depth", "1", "--branch", "main", f"https://github.com/{repo}.git", str(mod_dir)],
-                      check=True,
-                  )
+                  if len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha):
+                      raise ValueError(mod_id)
+                  subprocess.run(["git", "init", str(mod_dir)], check=True)
+                  subprocess.run(["git", "fetch", "--depth=1", f"https://github.com/{repo}.git", sha],
+                                 cwd=mod_dir, check=True)
+                  subprocess.run(["git", "checkout", "--detach", sha], cwd=mod_dir, check=True)
                   os.chmod(mod_dir / "gradlew", 0o755)
                   subprocess.run(
                       ["./gradlew", "build", "publishToMavenLocal", "--no-daemon", "-Ponline"],
@@ -139,16 +117,12 @@ jobs:
                       check=True,
                   )
 
-              sre_jars = sorted((ws / "dist").glob("star_rail_express-*.jar"))
-              core_jars = sorted((ws / "dist").glob("habitrain_core-*.jar"))
-              if not sre_jars or not core_jars:
-                  raise SystemExit("Failed to produce upstream SRE / Core JARs")
-              shutil.copy2(sre_jars[0], target_sre)
-              shutil.copy2(core_jars[0], target_core)
+              for target in (target_sre, target_core):
+                  shutil.copy2(ws / "dist" / target.name, target)
+              with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+                  print(f"SRE_SRC_DIR={ws / 'mods' / 'star-rail-express'}", file=env)
 
-          if not target_sre.exists() or not target_core.exists():
-              raise SystemExit(f"Missing upstream JARs after prepare: {target_sre} / {target_core}")
-
+          build_upstream()
           print("Prepared libs:")
           for p in sorted(libs.glob("*.jar")):
               print(f"  - {p.name} ({p.stat().st_size / (1024 * 1024):.2f} MB)")

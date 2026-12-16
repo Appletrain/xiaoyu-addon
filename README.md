@@ -4134,10 +4134,10 @@ public static boolean isBanned(Entity entity) {
 - **云端权威**：`Appletrain/xiaoyu-addon`（本工程）、`Appletrain/pifu-mod`（皮肤包），均为私有仓库。
 - **动手前先同步**（硬性）：
   1. `git pull --ff-only`，确认在 `Appletrain/*` 的最新 `main`；
-  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `f12b5f0`，2026-12-16）与 `libs\` 里的 jar 版本，别拿老基线开发；
+  2. 对照主 mod `Appletrain/StarRail-Express-Further-modifications` 最新提交（当前基线 `3d82285`，2026-12-16）与 `libs\` 里的 jar 版本，别拿老基线开发；
   3. 基线不一致就先换 jar、`build --no-daemon` 全绿、提交，再写需求。
 - **每次交付都推云端，但推送要先经小鱼同意**：`commit` → 征得同意 → `push main` → 打 tag → 再征得同意 → `push tag`。AI Agent **不得自行 push**，没同意就只留本地提交。
-- **当前基线**：SRE `5.0.0`（提交 `26e3a11`，jar 14,077,662 字节）/ core `2.1.2`（编译基线，提交 `f12b5f0`，jar 15,516,306 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
+- **当前基线**：SRE `5.0.0`（提交 `91248fc`，jar 14,463,037 字节）/ core `2.1.2`（编译基线，提交 `3d82285`，jar 13,855,502 字节）/ GeckoLib `4.9.2`（打包进 jar，整合包要删掉独立 geckolib）。
 
 ### 13.1 工作区同步脚本 `sync.ps1` / `sync.sh`（2026-12-11 记录，尚未在本机使用）
 
@@ -4184,3 +4184,7 @@ powershell -ExecutionPolicy Bypass -File .\sync.ps1
 - **只做快进**（`pull --ff-only`）：本地和远端分叉时它会失败，不会替你 merge/rebase —— 就像 2026-12-11 推送前那样，需要手动 `git fetch` + `git rebase origin/main`。
 - **会切分支**：脚本会 `checkout` 到 manifest 里的分支（一般是 `main`）；你在别的分支上做实验时别跑，否则被切走（有未提交改动时该仓库会被跳过，算是兜底）。
 - **不部署**：脚本不碰整合包、不碰远端服；部署仍然按 §3 的交付流程（游戏退出后复制、SFTP 上传前确认停机）。
+
+## 2026-12-16 固定 CI 上游提交
+
+工作区滚动发布的同版本 SRE 曾缺少职业视图接口，导致云端编译失败。CI 读取 gradle.properties 中两个完整提交号，按 SRE、Core 顺序构建并按版本取包。更新基线时同时更新提交号，避免混用旧二进制。上游更新通知只触发验证，不自动更换依赖。
