@@ -2,13 +2,12 @@ package net.xiaoyu.addon.mixin;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.xiaoyu.addon.XiaoyuAddon;
+import net.xiaoyu.addon.event.ExternalDeathCause;
 import net.xiaoyu.addon.role.behavior.TaiyuanMechanics;
 import net.xiaoyu.addon.role.catalog.TaiyuanRoles;
 import org.spongepowered.asm.mixin.Mixin;
@@ -42,46 +41,11 @@ public class TaiyuanDeathGuardMixin {
         self.setHealth(self.getMaxHealth());
 
         ServerPlayer attacker = TaiyuanMechanics.attackerOf(source);
-        ResourceLocation reason = switch (mapDamageCause(
-                source == null ? "" : source.getMsgId(),
-                attacker != null && attacker.getMainHandItem().is(TMMItems.KNIFE))) {
-            case KNIFE -> GameConstants.DeathReasons.KNIFE;
-            case GENERAL_ATTACK -> GameConstants.DeathReasons.GENERAL_ATTACK;
-            case ARROW -> GameConstants.DeathReasons.ARROW;
-            case TRIDENT -> GameConstants.DeathReasons.TRIDENT;
-            case FALL_DAMAGE -> GameConstants.DeathReasons.FALL_DAMAGE;
-            case DROWNED -> GameConstants.DeathReasons.DROWNED;
-            case LAVA -> GameConstants.DeathReasons.LAVA;
-            case GENERIC -> GameConstants.DeathReasons.GENERIC;
-        };
+        ResourceLocation reason = ExternalDeathCause.resolve(source, attacker);
         XiaoyuAddon.LOGGER.info("[太渊上卿] 外部 die() 已转交官方判死: player={} attacker={} reason={}",
                 self.getName().getString(),
                 attacker == null ? "null" : attacker.getName().getString(),
                 reason);
         GameUtils.killPlayer(self, true, attacker, reason);
-    }
-
-    /** 将可识别的原版伤害类型换成 SRE 死因，供弱效护盾按死因正常判定。 */
-    enum DamageCause {
-        KNIFE,
-        GENERAL_ATTACK,
-        ARROW,
-        TRIDENT,
-        FALL_DAMAGE,
-        DROWNED,
-        LAVA,
-        GENERIC
-    }
-
-    static DamageCause mapDamageCause(String messageId, boolean knifeAttack) {
-        return switch (messageId) {
-            case "player" -> knifeAttack ? DamageCause.KNIFE : DamageCause.GENERAL_ATTACK;
-            case "arrow" -> DamageCause.ARROW;
-            case "trident" -> DamageCause.TRIDENT;
-            case "fall" -> DamageCause.FALL_DAMAGE;
-            case "drown" -> DamageCause.DROWNED;
-            case "lava" -> DamageCause.LAVA;
-            default -> DamageCause.GENERIC;
-        };
     }
 }

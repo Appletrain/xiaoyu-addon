@@ -4210,6 +4210,12 @@ powershell -ExecutionPolicy Bypass -File .\sync.ps1
 - 倒戈者结算继续使用 xiaoyu:huang_thrall 显示副本，服务端原职业和职业技能保持不变。队友名牌读取官方快照的 teammates 标记。
 - 已完成该轮 JUnit、验证器和完整构建。游戏内客户端与多人同步仍需实机验证。
 
+## 2026-12-17 酒狐与太渊外部阵亡的启动修复
+
+- 两个 `ServerPlayer.die` 注入点保留各自的角色判断和攻击者识别，共用受管 Mixin 包外的 `event.ExternalDeathCause`。普通静态辅助方法留在 Mixin 内且未声明为 `private` 会导致加载玩家类时抛出 `InvalidMixinException`。
+- 酒狐保留墓碑回调，防重入集合使用 `@Unique`，与荒的同名字段隔离。太渊保留护盾结算后的游魂转换。两者均调用非强制的 `GameUtils.killPlayer`。
+- `MixinVisibilityTest` 通过 ASM 检查公共端和客户端配置中注册的 Mixin，避免普通静态辅助方法再次引发启动崩溃。
+
 ## 2026-12-16 太渊外部阵亡回流官方护盾流程
 
 - 外部插件绕过 `GameUtils.killPlayer` 直接调用 `ServerPlayer.die()` 时，取消原始调用并改走非强制的官方判死流程。普通护盾、按死因生效的弱效护盾、疯魔护甲与 `AfterShieldAllowPlayerDeath*` 统一由 SRE 结算，太渊只在官方确认护盾后仍会阵亡时转游魂。

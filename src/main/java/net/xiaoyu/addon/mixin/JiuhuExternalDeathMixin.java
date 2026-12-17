@@ -2,16 +2,16 @@ package net.xiaoyu.addon.mixin;
 
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.player.Player;
 import net.xiaoyu.addon.XiaoyuAddon;
+import net.xiaoyu.addon.event.ExternalDeathCause;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap;
 @Mixin(ServerPlayer.class)
 public abstract class JiuhuExternalDeathMixin {
 
+    @Unique
     private static final Set<UUID> ROUTING = ConcurrentHashMap.newKeySet();
 
     @Inject(method = "die", at = @At("HEAD"), cancellable = true)
@@ -40,19 +41,7 @@ public abstract class JiuhuExternalDeathMixin {
 
         Player attacker = source != null && source.getEntity() instanceof Player player && player != self
                 ? player : null;
-        ResourceLocation reason = switch (mapDamageCause(
-                source == null ? "" : source.getMsgId(),
-                attacker instanceof ServerPlayer serverAttacker
-                        && serverAttacker.getMainHandItem().is(TMMItems.KNIFE))) {
-            case KNIFE -> GameConstants.DeathReasons.KNIFE;
-            case GENERAL_ATTACK -> GameConstants.DeathReasons.GENERAL_ATTACK;
-            case ARROW -> GameConstants.DeathReasons.ARROW;
-            case TRIDENT -> GameConstants.DeathReasons.TRIDENT;
-            case FALL_DAMAGE -> GameConstants.DeathReasons.FALL_DAMAGE;
-            case DROWNED -> GameConstants.DeathReasons.DROWNED;
-            case LAVA -> GameConstants.DeathReasons.LAVA;
-            case GENERIC -> GameConstants.DeathReasons.GENERIC;
-        };
+        ResourceLocation reason = ExternalDeathCause.resolve(source, attacker);
 
         ROUTING.add(self.getUUID());
         try {
@@ -66,28 +55,5 @@ public abstract class JiuhuExternalDeathMixin {
         } finally {
             ROUTING.remove(self.getUUID());
         }
-    }
-
-    enum DamageCause {
-        KNIFE,
-        GENERAL_ATTACK,
-        ARROW,
-        TRIDENT,
-        FALL_DAMAGE,
-        DROWNED,
-        LAVA,
-        GENERIC
-    }
-
-    static DamageCause mapDamageCause(String messageId, boolean knifeAttack) {
-        return switch (messageId) {
-            case "player" -> knifeAttack ? DamageCause.KNIFE : DamageCause.GENERAL_ATTACK;
-            case "arrow" -> DamageCause.ARROW;
-            case "trident" -> DamageCause.TRIDENT;
-            case "fall" -> DamageCause.FALL_DAMAGE;
-            case "drown" -> DamageCause.DROWNED;
-            case "lava" -> DamageCause.LAVA;
-            default -> DamageCause.GENERIC;
-        };
     }
 }

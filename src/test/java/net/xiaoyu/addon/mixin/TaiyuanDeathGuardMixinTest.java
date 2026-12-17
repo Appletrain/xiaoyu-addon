@@ -1,6 +1,8 @@
 package net.xiaoyu.addon.mixin;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
@@ -14,25 +16,31 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class TaiyuanDeathGuardMixinTest {
 
-    @Test
-    void externalDeathUsesOfficialKillFlowWithoutManualShieldMutation() throws IOException {
-        var type = new ClassNode();
-        try (var input = getClass().getResourceAsStream(
-                "/net/xiaoyu/addon/mixin/TaiyuanDeathGuardMixin.class")) {
-            assertNotNull(input);
-            new ClassReader(input).accept(type, 0);
-        }
-
+    @ParameterizedTest
+    @CsvSource({
+            "JiuhuExternalDeathMixin, xiaoyu$routeExternalJiuhuDeath",
+            "TaiyuanDeathGuardMixin, xiaoyu$routeExternalTaiyuanDeath"
+    })
+    void externalDeathUsesOfficialKillFlowWithoutManualShieldMutation(String mixin, String handlerName)
+            throws IOException {
+        var type = readClass("/net/xiaoyu/addon/mixin/" + mixin + ".class");
         var handler = type.methods.stream()
-                .filter(method -> method.name.contains("routeExternalTaiyuanDeath"))
+                .filter(method -> method.name.equals(handlerName))
                 .findFirst()
                 .orElseThrow();
-        boolean routesThroughOfficialDeath = false;
+        int resolutions = 0;
+        int deaths = 0;
         for (var instruction : handler.instructions) {
             if (instruction instanceof MethodInsnNode call) {
+                if (call.owner.equals("net/xiaoyu/addon/event/ExternalDeathCause")
+                        && call.name.equals("resolve")) {
+                    resolutions++;
+                }
                 if (call.owner.equals("io/wifi/starrailexpress/game/GameUtils")
                         && call.name.equals("killPlayer")) {
-                    routesThroughOfficialDeath = true;
+                    assertEquals(1, resolutions);
+                    assertTrue(call.desc.endsWith("Lnet/minecraft/resources/ResourceLocation;)V"));
+                    deaths++;
                 }
                 assertFalse(call.name.equals("removeArmor") || call.name.equals("setArmour")
                         || call.name.equals("consumeWeakArmor"));
@@ -43,27 +51,7 @@ class TaiyuanDeathGuardMixinTest {
                 assertFalse(field.owner.endsWith("SREPlayerPsychoComponent"));
             }
         }
-        assertTrue(routesThroughOfficialDeath);
-    }
-
-    @Test
-    void mapsKnownDamageSourcesToOfficialDeathReasons() {
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.KNIFE,
-                TaiyuanDeathGuardMixin.mapDamageCause("player", true));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.GENERAL_ATTACK,
-                TaiyuanDeathGuardMixin.mapDamageCause("player", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.ARROW,
-                TaiyuanDeathGuardMixin.mapDamageCause("arrow", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.TRIDENT,
-                TaiyuanDeathGuardMixin.mapDamageCause("trident", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.FALL_DAMAGE,
-                TaiyuanDeathGuardMixin.mapDamageCause("fall", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.DROWNED,
-                TaiyuanDeathGuardMixin.mapDamageCause("drown", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.LAVA,
-                TaiyuanDeathGuardMixin.mapDamageCause("lava", false));
-        assertEquals(TaiyuanDeathGuardMixin.DamageCause.GENERIC,
-                TaiyuanDeathGuardMixin.mapDamageCause("unknown_source", false));
+        assertEquals(1, deaths);
     }
 
     @Test
