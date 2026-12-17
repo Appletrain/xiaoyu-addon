@@ -43,6 +43,9 @@ public final class AddonNetworking {
         // 太渊/游魂：夺舍后的假名（空串 = 复原）（S2C）
         PayloadTypeRegistry.playS2C().register(
                 DisguiseNameS2C.ID, DisguiseNameS2C.CODEC);
+        // 酒狐：向每位观察者同步狐狸外观与需要模糊名称的 UUID（S2C）
+        PayloadTypeRegistry.playS2C().register(
+                JiuhuNameVisibilityS2C.ID, JiuhuNameVisibilityS2C.CODEC);
         // 假世真界：倒带开始的灰窗遮罩（S2C）
         PayloadTypeRegistry.playS2C().register(
                 FalseRealmFxS2C.ID, FalseRealmFxS2C.CODEC);

@@ -5,11 +5,36 @@ import io.wifi.starrailexpress.index.TMMItems;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Projectile;
 
 /** 外部 die() 回流时保留 SRE 弱效护盾依赖的死因。攻击者由各角色按自身规则认定。 */
 public enum ExternalDeathCause {
     KNIFE, GENERAL_ATTACK, ARROW, TRIDENT, FALL_DAMAGE, DROWNED, LAVA, GENERIC;
+
+    /** 从直接攻击实体或弹射物主人还原外部 die() 的玩家攻击者。 */
+    public static Player resolveAttacker(DamageSource source, Player victim) {
+        if (source == null) {
+            return null;
+        }
+        Player attacker = asOtherPlayer(source.getEntity(), victim);
+        if (attacker != null) {
+            return attacker;
+        }
+        return asOtherPlayer(source.getDirectEntity(), victim);
+    }
+
+    private static Player asOtherPlayer(Entity entity, Player victim) {
+        if (entity instanceof Player player) {
+            return player == victim ? null : player;
+        }
+        if (entity instanceof Projectile projectile && projectile.getOwner() instanceof Player player
+                && player != victim) {
+            return player;
+        }
+        return null;
+    }
 
     public static ResourceLocation resolve(DamageSource source, Player attacker) {
         String messageId = source == null ? "" : source.getMsgId();

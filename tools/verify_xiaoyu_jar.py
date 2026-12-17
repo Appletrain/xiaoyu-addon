@@ -153,8 +153,8 @@ def main() -> int:
                 credits_txt = zf.read("CREDITS").decode("utf-8", errors="replace")
                 v.check("license: LICENSE is LGPL-3.0", "GNU LESSER GENERAL PUBLIC LICENSE" in license_txt)
                 v.check("license: voice attribution present in NOTICE & CREDITS",
-                        "秋野かえで (LittleMaid_PEKO) / tamemaru" in notice_txt
-                        and "秋野かえで (LittleMaid_PEKO) / tamemaru" in credits_txt)
+                        "\u79cb\u91ce\u304b\u3048\u3067 (LittleMaid_PEKO) / tamemaru" in notice_txt
+                        and "\u79cb\u91ce\u304b\u3048\u3067 (LittleMaid_PEKO) / tamemaru" in credits_txt)
                 v.check("license: CC BY-NC-SA 4.0 attribution present",
                         "CC BY-NC-SA 4.0" in notice_txt and "CC BY-NC-SA 4.0" in credits_txt)
 
@@ -231,8 +231,7 @@ def main() -> int:
     def code(rel: str) -> str:
         path = os.path.join(addon_dir, rel)
         if not os.path.exists(path):
-            # 角色包按职责拆过子包（role/ → role/behavior 等），路径会变；
-            # 找不到就按类名在 src/main/java 下兜底搜索，避免每次搬家都改校验器。
+            # Package paths can change. Fall back to searching by class name.
             name = os.path.basename(rel)
             for root, _dirs, files in os.walk(os.path.join(addon_dir, "src", "main", "java")):
                 if name in files:
@@ -273,8 +272,7 @@ def main() -> int:
 
     jiuhu_mech = code("src/main/java/net/xiaoyu/addon/role/JiuhuMechanics.java")
     v.check("B05: JiuhuMechanics supports MatchRestStateApi on tryRevive", "MatchRestStateApi" in jiuhu_mech)
-    # 2026-12-10 用户定案：一局只能被复活一次 —— 复活成功置位，第二次死亡不再发墓碑。
-    # 这条断言防的是「以后有人把条件/置位删掉，又变回无限复活」。
+    # One revive is allowed per round. This guards against restoring unlimited revives.
     v.check("B06: Jiuhu revive is limited to once per round",
             "!data.isRevived()" in jiuhu_mech and "data.setRevived(true)" in jiuhu_mech,
             "revived guard or flag write removed from JiuhuMechanics")
@@ -321,6 +319,42 @@ def main() -> int:
 
     tomb_entity = code("src/main/java/net/xiaoyu/addon/entity/JiuhuTombstoneEntity.java")
     v.check("B05: JiuhuTombstoneEntity validates live round on tick", "public void tick()" in tomb_entity)
+
+    jiuhu_visibility = code("src/main/java/net/xiaoyu/addon/role/behavior/JiuhuNameVisibility.java")
+    jiuhu_name_client = code("src/main/java/net/xiaoyu/addon/client/JiuhuNameVisibilityClient.java")
+    jiuhu_client_support = code("src/main/java/net/xiaoyu/addon/client/JiuhuClientSupport.java")
+    v.check("I14: Jiuhu appearance sync refreshes on round, role, and connection lifecycle",
+            all(token in jiuhu_visibility for token in (
+                "OnGameStarted.EVENT.register", "OnGameEnd.EVENT.register",
+                "ModdedRoleAssigned.EVENT.register", "ModdedRoleRemoved.EVENT.register",
+                "ServerPlayConnectionEvents.JOIN.register", "ServerPlayConnectionEvents.DISCONNECT.register")))
+    v.check("I14: Jiuhu name mask targets killer/neutral observers and preserves vigilantes",
+            "game.isKillerTeam(viewer)" in jiuhu_visibility
+            and "role.isNeutrals()" in jiuhu_visibility
+            and "!role.isVigilanteTeam()" in jiuhu_visibility)
+    v.check("I14: Jiuhu name rendering uses obfuscation and synced UUID state",
+            "RENDER_PLAYER_NAME" in jiuhu_name_client
+            and "ChatFormatting.OBFUSCATED" in jiuhu_name_client
+            and "JiuhuNameVisibilityClient.isFox" in jiuhu_client_support)
+
+    external_death_cause = code("src/main/java/net/xiaoyu/addon/event/ExternalDeathCause.java")
+    jiuhu_death_mixin = code("src/main/java/net/xiaoyu/addon/mixin/JiuhuExternalDeathMixin.java")
+    v.check("I15: Jiuhu external death resolves projectile owners and excludes self-attacks",
+            "source.getEntity()" in external_death_cause
+            and "source.getDirectEntity()" in external_death_cause
+            and "projectile.getOwner()" in external_death_cause
+            and "player != victim" in external_death_cause
+            and "ExternalDeathCause.resolveAttacker(source, self)" in jiuhu_death_mixin)
+
+    changhong_arrow_mixin = code("src/main/java/net/xiaoyu/addon/mixin/ChanghongPoisonArrowMixin.java")
+    v.check("I16: Changhong poison arrow uses official hit/death path outside ALLOW_DAMAGE",
+            "@Mixin(value = AbstractArrow.class, priority = 900)" in changhong_arrow_mixin
+            and "onHitEntity(Lnet/minecraft/world/phys/EntityHitResult;)V" in changhong_arrow_mixin
+            and "AddonItems.isPoisonArrow(arrow.getPickupItemStackOrigin())" in changhong_arrow_mixin
+            and "GameUtils.killPlayer(victim, true, shooter, GameConstants.DeathReasons.ARROW)" in changhong_arrow_mixin
+            and "ALLOW_DAMAGE.register" not in addon_events
+            and "ChanghongPoisonArrowMixin" in read_text(
+                os.path.join(addon_dir, "src/main/resources/xiaoyu.mixins.json")))
 
     gomoku_be = code("src/main/java/net/xiaoyu/addon/block/JiuhuGomokuBlockEntity.java")
     v.check("I02: JiuhuGomokuBlockEntity validates roundId and participant pair",

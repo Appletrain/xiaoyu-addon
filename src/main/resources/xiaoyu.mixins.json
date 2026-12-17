@@ -5,6 +5,7 @@
   "plugin": "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
+    "ChanghongPoisonArrowMixin",
     "ForceDeathContextMixin",
     "HuangExternalDeathMixin",
     "JiuhuExternalDeathMixin",

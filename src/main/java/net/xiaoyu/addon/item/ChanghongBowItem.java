@@ -25,7 +25,7 @@ import java.util.function.Predicate;
  * <li><b>仙弓灵矢</b>（{@code xiaoyu:xian_arrow}）→ 生成自定义实体 {@link XianArrowEntity}
  * （双色旋转拖尾 + 命中/落地 3×3×3 阵亡爆炸 + 5×5×5 范围内一律向外击飞，含中心）；</li>
  * <li>毒箭（原版药水箭 + 中毒）与普通箭 → 走 {@code super.createProjectile} 的原版行为
- * （毒箭的"命中即阵亡"由 {@code AddonEvents} 的毒箭击杀逻辑处理）。</li>
+ * （长虹仙毒箭命中时由 {@code ChanghongPoisonArrowMixin} 接入官方阵亡流程）。</li>
  * </ul>
  *
  * "仙弓灵矢只能由长虹弓射出"是怎么保证的：本模组的灵矢物品是**普通 Item**（不是 {@code ArrowItem}），

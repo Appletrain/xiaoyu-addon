@@ -39,8 +39,7 @@ public abstract class JiuhuExternalDeathMixin {
             return;
         }
 
-        Player attacker = source != null && source.getEntity() instanceof Player player && player != self
-                ? player : null;
+        Player attacker = ExternalDeathCause.resolveAttacker(source, self);
         ResourceLocation reason = ExternalDeathCause.resolve(source, attacker);
 
         ROUTING.add(self.getUUID());

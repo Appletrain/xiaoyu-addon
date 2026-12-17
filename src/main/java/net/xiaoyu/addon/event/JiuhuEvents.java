@@ -36,6 +36,7 @@ public final class JiuhuEvents {
     }
 
     public static void register() {
+        net.xiaoyu.addon.role.behavior.JiuhuNameVisibility.register();
         // 普通随机分配由 cannotBeAppliedTo 过滤，这里拦截强制分配与游戏中手动改修饰符。
         ModifierAssigned.EVENT.register((player, modifier) -> {
             if (!(player instanceof ServerPlayer sp)
