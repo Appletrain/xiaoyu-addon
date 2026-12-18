@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
@@ -316,7 +318,7 @@ public final class WanyeBloodMechanic {
                                   HuangRoleData data, SREPlayerShopComponent casterShop, SRERole original,
                                   Component originalName, List<ItemStack> shopGifts) {
         // 预扣避免复活回调同时消费余额。官方入口会把休息区玩家迁回对局维度。
-        boolean revived = BloodRules.settle(BLOOD_COST, casterShop::addToBalance,
+        boolean revived = BloodRules.settle(BLOOD_COST, delta -> casterShop.award(delta, LedgerCategory.MODIFIER_EFFECT),
                 () -> GameUtils.revivePlayer(dead, body.getX(), body.getY(), body.getZ()),
                 () -> dead.level() == caster.level() && !MatchRestStateApi.isResting(dead)
                         && GameUtils.isPlayerAliveAndSurvival(dead),
@@ -336,7 +338,7 @@ public final class WanyeBloodMechanic {
         discardBodiesOf(dead, body);
         dead.getInventory().clearContent();
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(dead);
-        shop.setBalance(0);
+        shop.replaceBalance(0, LedgerCategory.MODIFIER_EFFECT);
         shop.sync();
 
         // 阵营改成杀手侧（2026-11-01 用户定案：方案 B —— **不换职业**）。

@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
@@ -54,7 +56,7 @@ public final class TraitorKillReward {
             if (!SREGameWorldComponent.KEY.get(sp.level()).isRunning()) {
                 return;
             }
-            SREPlayerShopComponent.KEY.get(sp).addToBalance(KILL_INCOME);
+            SREPlayerShopComponent.KEY.get(sp).award(KILL_INCOME, LedgerCategory.MODIFIER_EFFECT);
             LOGGER.info("[荒] 倒戈者击杀 +{} 金币：killer={} victim={}", KILL_INCOME,
                     sp.getName().getString(), victim.getName().getString());
         });

@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.client;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.client.SREClient;
@@ -40,7 +41,7 @@ import java.awt.*;
  * <li>变形冷却显示在玩家头像上，黑雾冷却继续由官方技能 HUD 显示。</li>
  * </ul>
  */
-public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar {
+public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
     @Override public void syncCustomSeatState() { syncSeatCooldown(); }
 
 
@@ -276,4 +277,7 @@ public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.a
     @Override
     public void renderString(GuiGraphics context, Font textRenderer, int color) {
     }
+
+    @Override public PlayerInfo seatInfo() { return info; }
+    @Override public Component seatLabel() { return displayText; }
 }

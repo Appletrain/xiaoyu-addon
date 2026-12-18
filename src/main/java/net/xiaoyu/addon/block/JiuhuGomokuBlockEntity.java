@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.block;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -217,7 +219,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
             // 主人赢：100 金币 + 酒狐好感 +1（设计 §7.3）
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(master);
             if (shop != null) {
-                shop.addToBalance(100);
+                shop.award(100, LedgerCategory.MODIFIER_EFFECT);
                 shop.sync();
             }
             master.displayClientMessage(Component.translatable("message.xiaoyu.jiuhu.gomoku_master_win")

@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.client;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -22,7 +23,7 @@ import net.xiaoyu.addon.role.state.TaiyuanRoleData;
  * <p>与妖姬的区别：这里只显示**已标记**的玩家（由 {@link TaiyuanInventoryMixin} 过滤），
  * 并且切换宿主有 15 秒冷却 —— 冷却中头像压灰、点击由服务端拒绝。
  */
-public class TaiyuanHeadWidget extends Button {
+public class TaiyuanHeadWidget extends Button implements PlayerSeat {
 
     public static final int SIZE = 16;
     public static final int FRAME_PAD = 7;
@@ -119,4 +120,6 @@ public class TaiyuanHeadWidget extends Button {
     public void renderString(GuiGraphics context, net.minecraft.client.gui.Font font, int color) {
         // 文字由 tooltip 负责
     }
+
+    @Override public PlayerInfo seatInfo() { return info; }
 }

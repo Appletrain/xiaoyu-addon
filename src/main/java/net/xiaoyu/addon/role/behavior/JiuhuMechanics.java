@@ -1,5 +1,7 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import com.habitrain.core.api.MatchRestStateApi;
 import com.habitrain.core.api.role.v2.RoleChangeApi;
 import com.habitrain.core.api.role.v2.RoleChangeCause;
@@ -131,7 +133,7 @@ public final class JiuhuMechanics {
             stripInventoryExceptRoomKit(player);
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
             if (shop != null) {
-                shop.setBalance(0);
+                shop.replaceBalance(0, LedgerCategory.MODIFIER_EFFECT);
                 shop.sync();
             }
         }
@@ -780,7 +782,7 @@ public final class JiuhuMechanics {
         clicker.containerMenu.broadcastChanges();
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(clicker);
         if (shop != null) {
-            shop.setBalance(0);
+            shop.replaceBalance(0, LedgerCategory.MODIFIER_EFFECT);
             shop.sync();
         }
         data.setTombstone(null);

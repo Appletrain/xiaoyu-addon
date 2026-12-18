@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.client;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -23,7 +24,7 @@ import org.jetbrains.annotations.NotNull;
  * <p>只有**喂过自己**的玩家才出现在这里（服务端还会再校验一次「刷到吃/喝任务」与
  * 「还没认主」），所以这里不做灰化处理，点了没反应就是服务端拒绝。
  */
-public class JiuhuHeadWidget extends Button {
+public class JiuhuHeadWidget extends Button implements PlayerSeat {
 
     public static final int SIZE = 16;
     public static final int FRAME_PAD = 7;
@@ -93,4 +94,6 @@ public class JiuhuHeadWidget extends Button {
     public void renderString(GuiGraphics context, net.minecraft.client.gui.Font font, int color) {
         // 文字由 tooltip 负责
     }
+
+    @Override public PlayerInfo seatInfo() { return info; }
 }
