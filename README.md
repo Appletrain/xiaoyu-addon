@@ -891,7 +891,7 @@ E:\yuanma\xiaoyu\
     │   │   ├── AddonSkills.java           # 双技能定义（经 skillSpecs() 声明进 RoleDefinition）
     │   │   ├── AddonSpawnInfoConfig.java  # 补写 config/starrailexpress-spawninfo.json
     │   │   └── ChanghongXianRoleData.java # SRE RoleData（觉醒/窗口/光环，由工厂 setRoleData 保留）
-    │   ├── event\AddonEvents.java         # 毒箭击杀 + 黑灯阵亡破暗之光（清失明/黑暗 + 夜视 5 秒）+ 对局结束清理
+    │   └── event\AddonEvents.java         # 黑灯阵亡破暗之光（清失明/黑暗 + 夜视 5 秒）+ 对局结束清理
     │   └── sound\AddonSounds.java         # 4 个自定义音效事件
     └── resources\
         ├── fabric.mod.json                # 模组元数据（id=xiaoyu）
@@ -3674,7 +3674,7 @@ public static boolean isBanned(Entity entity) {
 |---|---|---|
 | `item\ChanghongBowItem.java` `use` | 返回 `InteractionResultHolder.fail(...)` | 客户端也不进入拉弓状态，蓄力条不出现 |
 | `item\ChanghongBowItem.java` `releaseUsing` | 直接 return | 兜「拉弓开始时没事、松手时正好进安全时间」 |
-| `event\AddonEvents.java` 毒箭击杀 | 安全时间内不判死、只留普通箭伤 | 箭已在飞的情况 |
+| `event\AddonEvents.java` 毒箭击杀 | 安全时间内不由本钩子判死，箭行为沿用官方拦截 | 箭已在飞的情况 |
 | `entity\XianArrowEntity.java` `detonate` | 跳过 3×3×3 判死，保留击飞 | 灵矢已在飞的情况；击飞不致命 |
 | `role\InheritedSkills.java` `cast` | 返回 `Outcome(FAIL, 0)` + 日志 | 万法符/继承之力不走官方技能管线，`SKILL_BANED` 拦不到；FAIL 语义保证不扣符纸、不写冷却 |
 
@@ -4169,7 +4169,12 @@ powershell -ExecutionPolicy Bypass -File .\sync.ps1
 
 工作区滚动发布的同版本 SRE 曾缺少职业视图接口，导致云端编译失败。CI 读取 gradle.properties 中两个完整提交号，按 SRE、Core 顺序构建并按版本取包。更新基线时同时更新提交号，避免混用旧二进制。上游更新通知只触发验证，不自动更换依赖。
 
-## 2026-12-16 荒与倒戈者
+## 2026-12-16 酒狐模型与名字的观察者视角修复
+
+- **根因**：客户端酒狐渲染原先从 SRE 职业快照判断目标是否为酒狐；普通观察者拿不到其他阵营角色的职业快照，模型替换条件因此为假。
+- **改动**：服务端发送 `JiuhuNameVisibilityS2C`，向各客户端同步酒狐 UUID 用于模型渲染；对杀手侧与中立观察者另下发需要模糊名字的 UUID。客户端沿用 `OnRenderRoleName.RENDER_PLAYER_NAME`，将酒狐准星名牌套用 `ChatFormatting.OBFUSCATED`。阵营按服务端 `isKillerTeam` 与中立角色信息判定，包含倒戈者。
+- **刷新与清理**：开局、角色分配/移除、玩家加入/离开时更新；对局结束或客户端断线清空。
+- **验证**：`build --no-daemon` → `RESULT: 64/64 checks passed`，`BUILD SUCCESSFUL`。未实机验证。
 
 - 官方先发 OnDeathWithBody 再发 OnPlayerDeath。按玩家与尸体 UUID 配对，结合当前对局名册、Core 休息区和淘汰状态验证。仅官方确认的本次阵亡可复活，非致死伤害不发放资格。
 - 万业真血按施放者和目标分别防重入。预扣 100 金币，官方复活后仍未回到对局就退款，不占用两次名额。若已经恢复存活，后续语音或回放异常不导致重复退款。
@@ -4187,6 +4192,19 @@ powershell -ExecutionPolicy Bypass -File .\sync.ps1
 - 两个 `ServerPlayer.die` 注入点保留各自的角色判断和攻击者识别，共用受管 Mixin 包外的 `event.ExternalDeathCause`。普通静态辅助方法留在 Mixin 内且未声明为 `private` 会导致加载玩家类时抛出 `InvalidMixinException`。
 - 酒狐保留墓碑回调，防重入集合使用 `@Unique`，与荒的同名字段隔离。太渊保留护盾结算后的游魂转换。两者均调用非强制的 `GameUtils.killPlayer`。
 - `MixinVisibilityTest` 通过 ASM 检查公共端和客户端配置中注册的 Mixin，避免普通静态辅助方法再次引发启动崩溃。
+
+## 2026-12-17 长虹仙毒箭接入官方命中流程
+
+- 移除在 `ServerLivingEntityEvents.ALLOW_DAMAGE` 里直接调用 `GameUtils.killPlayer` 的实现，改在 `AbstractArrow.onHitEntity` 命中回调识别长虹仙的药水毒箭并交给官方阵亡流程。
+- 通过 `WeaponCombatEvents.ARROW_HIT` 接入，由游侠/丘比特等现有命中逻辑先处理；普通箭、非长虹仙射出的箭与灵矢机制不变。击杀者仍明确传射手，死因沿用 `DeathReasons.ARROW`。
+- 加入静态回归断言；`build --no-daemon` 成功，`69/69 checks passed`。未实机验证。
+
+## 2026-12-17 修复酒狐外部箭矢阵亡的凶手归属
+
+- 外部系统直接调用酒狐 `die()` 且死因来自箭矢/子弹时，`DamageSource.getEntity()` 可能是弹射物。只检查玩家实体会把凶手传成 `null`，影响官方阵亡流程中的击杀者归属、统计或依赖凶手的回调。
+- `ExternalDeathCause.resolveAttacker` 现在依次检查责任实体与直接实体；如果是 `Projectile`，再读取其玩家主人。过滤酒狐自身，避免自伤错误登记成另一玩家击杀。
+- 阵亡仍按 C 路径拦截外部 `die()`，再转交官方 A 路径 `GameUtils.killPlayer`；不改酒狐是否阵亡、墓碑生成或尸体清理规则。
+- 已加入静态回归断言。构建结果以本轮验证为准；未实机验证。
 
 ## 2026-12-16 太渊外部阵亡回流官方护盾流程
 

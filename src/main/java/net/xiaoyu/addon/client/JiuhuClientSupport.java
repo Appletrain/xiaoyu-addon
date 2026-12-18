@@ -16,11 +16,18 @@ public final class JiuhuClientSupport {
 
     /** 任意玩家在客户端视角下是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */
     public static boolean isJiuhu(net.minecraft.world.entity.player.Player player) {
-        if (player == null || RoleClient.game() == null) {
+        if (player == null) {
             return false;
         }
-        var role = RoleClient.game().getRole(player);
-        return role != null && JiuhuRoles.JIUHU_ID.equals(role.identifier());
+        var localPlayer = Minecraft.getInstance().player;
+        if (localPlayer != null && localPlayer.getUUID().equals(player.getUUID())) {
+            if (RoleClient.game() == null) {
+                return false;
+            }
+            var role = RoleClient.game().getRole(player);
+            return role != null && JiuhuRoles.JIUHU_ID.equals(role.identifier());
+        }
+        return JiuhuNameVisibilityClient.isFox(player.getUUID());
     }
 
     /** 本地玩家是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */

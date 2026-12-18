@@ -128,6 +128,8 @@ public class XiaoyuAddonClient implements ClientModInitializer {
         TaiyuanFxHud.register();
         // 酒狐：好感度 HUD（粉色爱心 + 好感度 x/5，只画给自己）
         JiuhuHud.register();
+        // 酒狐：全客户端同步狐狸模型名单，杀手和中立视角模糊酒狐玩家名
+        JiuhuNameVisibilityClient.register();
         // 假世真界：倒带 5 秒的灰色窗口遮罩（服务端真人倒带，这里只负责画面）
         FalseRealmOverlay.register();
         // 假世真界的冷却不再自己画读条：450 秒锁已写进官方冷却表，直接用源 Mod 的技能 HUD

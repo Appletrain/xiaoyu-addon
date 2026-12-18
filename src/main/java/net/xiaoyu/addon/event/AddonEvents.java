@@ -1,27 +1,24 @@
 package net.xiaoyu.addon.event;
 
+import io.wifi.starrailexpress.contract.combat.WeaponCombatEvents;
+import io.wifi.starrailexpress.game.GameConstants;
+import io.wifi.starrailexpress.game.GameUtils;
+import net.xiaoyu.addon.item.AddonItems;
+import net.xiaoyu.addon.item.SafeTimeGuard;
 import com.habitrain.core.api.EffectOwnershipApi;
 import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
-import io.wifi.starrailexpress.game.GameConstants;
-import io.wifi.starrailexpress.game.GameUtils;
-import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.projectile.Arrow;
-import net.minecraft.world.item.ItemStack;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.item.AddonItems;
 import net.xiaoyu.addon.role.catalog.AddonRoles;
 import net.xiaoyu.addon.role.behavior.AddonRoundCleanup;
 import net.xiaoyu.addon.role.state.ChanghongXianRoleData;
@@ -37,45 +34,8 @@ import net.xiaoyu.addon.role.behavior.TraitorKillReward;
 import net.xiaoyu.addon.role.behavior.WanyeBloodMechanic;
 import net.xiaoyu.addon.role.behavior.YouhunMechanics;
 import net.xiaoyu.addon.role.catalog.YouhunRoles;
-/**
- * 长虹仙的毒箭击杀（参考源 Mod 游侠 ELF 的实现，但不用 Mixin）+ 对局结束时的状态清理。
- *
- * 源 Mod 游侠的实现（一手核对）：{@code org/agmas/noellesroles/mixin/roles/elf/ArrowMixin.java:84-88}
- * <pre>
- * if (SREGameWorldComponent.KEY.get(serverPlayer.serverLevel()).isRole(serverPlayer, ModRoles.ELF)) {
- *     GameUtils.killPlayer(player, true, serverPlayer, SRE.id("arrow"));   // 命中即阵亡，死因=箭矢
- * }
- * </pre>
- * 要点：① 命中即阵亡（**不等中毒跳伤致死**）；② **无阵营过滤** —— 所以好人阵营的游侠射杀平民时，
- * 源 Mod 的误杀反噬（{@code OnTeammateKilledTeammate} → XiaoNaoHandler → shot_innocent）会照常把射手自己带走，
- * 这正是用户要求保留的行为，因此这里**不做任何阵营判断**；
- * ③ 命中后把箭 discard 掉。
- *
- * 本模组的等价实现（Mixin-free）：Fabric 的 {@code ServerLivingEntityEvents.ALLOW_DAMAGE}
- * 在伤害结算前回调，等价于源 Mod 在 {@code onHitEntity} HEAD 处的注入；返回 false 取消原版伤害。
- *
- * 死因：按用户要求「改成原版合适的文案」，**直接复用源 Mod 自己的箭矢死因**
- * {@code GameConstants.DeathReasons.ARROW}（= {@code starrailexpress:arrow}）：
- * <ul>
- * <li>死亡提示模板 {@code message.death_reason.prefix} = 「[你的死因] %s」→ 显示「被箭射死」；</li>
- * <li>击杀日志里该死因在 {@code GameReplayData.DEATH_REASON_TO_ITEM} 映射到原版箭，
- * 于是显示成「&lt;击杀者&gt; 用 箭 击中了 &lt;目标&gt;」，与源 Mod 其他弓弩职业完全一致。</li>
- * </ul>
- */
+/** 对局结束时清理长虹仙状态与技能效果。毒箭命中由 WeaponCombatEvents.ARROW_HIT 在官方箭命中链路处理。 */
 public final class AddonEvents {
-
-    /**
-     * 毒箭击杀的死因 —— 复用源 Mod 自己的箭矢死因（{@code starrailexpress:arrow}）。
-     * 不再使用自定义 id，避免出现「用 使用毒箭击杀了 击中了 …」这种读不通的拼接。
-     */
-    public static final ResourceLocation POISON_ARROW_DEATH_REASON = GameConstants.DeathReasons.ARROW;
-
-    /**
-     * 是否「任意箭」都触发击杀。
-     * 源 Mod 游侠对**任意** Arrow 都击杀（含普通箭）；用户要求的是「毒箭」造成阵亡，
-     * 因此默认 false（只认毒箭）。改成 true 即完全对齐游侠。
-     */
-    public static final boolean KILL_WITH_ANY_ARROW = false;
 
     /**
      * 「破暗之光」的夜视时长（tick）= 5 秒。
@@ -119,64 +79,20 @@ public final class AddonEvents {
         net.xiaoyu.addon.role.behavior.GunDropGuard.register();        // 死亡掉枪兜底（官方只扫主背包，副手会漏）
         net.xiaoyu.addon.role.behavior.TraitorKillReward.register(); // 倒戈者击杀 +25 金币（官方只认角色对象，发不到）
         net.xiaoyu.addon.item.WanfaChatCast.register();       // 万法符 · 文本技能（电报员/广播员）的聊天输入通道
-        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            // 与源 Mod 一致：大厅不处理
-            if (RoleRuntime.inLobby()) {
-                return true;
-            }
-            if (!(entity instanceof ServerPlayer victim) || victim.isSpectator()) {
-                return true;
-            }
-
-            // 只处理「箭矢命中玩家」
-            Entity direct = source.getDirectEntity();
-            if (!(direct instanceof Arrow arrow)) {
-                return true;
-            }
-            if (!(arrow.getOwner() instanceof ServerPlayer shooter)) {
-                return true;
-            }
-            if (shooter.getUUID().equals(victim.getUUID())) {
-                return true;
-            }
-
-            // 射手必须是长虹仙
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(shooter.serverLevel());
-            if (!gameWorld.isRole(shooter, AddonRoles.CHANGHONG_XIAN)) {
-                return true;
-            }
-
-            // 安全时间（开局）：官方靠给物品上冷却来禁攻击，我们的弓不在那张表里，
-            // 由 ChanghongBowItem 自己拦拉弓；这里再兜一道 —— 安全时间前射出的箭在飞，
-            // 落地命中时若射手已在安全时间内，就不再判死（只留普通箭伤）。
-            if (net.xiaoyu.addon.item.SafeTimeGuard.isBanned(shooter)) {
-                return true;
-            }
-
-            // 默认只认毒箭（游侠是任意箭，见 KILL_WITH_ANY_ARROW）
-            if (!KILL_WITH_ANY_ARROW) {
-                ItemStack origin = arrow.getPickupItemStackOrigin();
-                if (!AddonItems.isPoisonArrow(origin)) {
-                    return true;
-                }
-            }
-
-            // 命中即阵亡。不做阵营过滤 —— 误杀平民的反噬交给源 Mod 自己处理（与游侠完全一致）
-            GameUtils.killPlayer(victim, true, shooter, POISON_ARROW_DEATH_REASON);
-            arrow.discard();
-
-            XiaoyuAddon.LOGGER.info("[毒箭击杀] victim={} shooter={} deathReason={}",
-                    victim.getName().getString(), shooter.getName().getString(), POISON_ARROW_DEATH_REASON);
-
-            // 取消这次普通箭矢伤害（阵亡已经由 killPlayer 走了源 Mod 的完整死亡流程）
-            return false;
+        WeaponCombatEvents.ARROW_HIT.register((shooter, victim, arrow) -> {
+            if (!AddonItems.isPoisonArrow(arrow.getPickupItemStackOrigin())
+                    || SafeTimeGuard.isBanned(shooter) || SafeTimeGuard.isBanned(victim)) return false;
+            var game = SREGameWorldComponent.KEY.get(shooter.serverLevel());
+            if (!game.isRole(shooter, AddonRoles.CHANGHONG_XIAN)) return false;
+            GameUtils.killPlayer(victim, true, shooter, GameConstants.DeathReasons.ARROW);
+            return true;
         });
 
         // 【黑灯阵亡 → 全体破暗之光（清失明/黑暗一次 + 夜视 5 秒）】用户定义的两个条件必须**同时**满足：
         //   ① 按下技能键（G / 【日月转轮】）之后的 20 秒内阵亡；
         //   ② 阵亡发生时处于关灯（黑灯）状态。
         //
-        // ⚠️ 必须挂**源 Mod 自己的死亡事件**，绝不能用 Fabric 的 ServerLivingEntityEvents.AFTER_DEATH。
+        // ⚠️ 必须挂**源 Mod 自己的死亡事件**，绝不能用 Fabric 的 AFTER_DEATH。
         // 原因（一手核对源码）：源 Mod 的"死亡"根本不是原版死亡 —— GameMode.killPlayer() 里只有
         //      serverPlayerEntity.setGameMode(net.minecraft.world.level.GameType.SPECTATOR);   // GameMode.java:720
         // 既没有 setHealth(0)，也没有 kill()/die()，所以 LivingEntity.die() 不会被调用，
@@ -263,7 +179,6 @@ public final class AddonEvents {
             YaqiEvents.tickAnimals(server);
         });
 
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 事件注册完成: 毒箭击杀（死因 {}）+ 对局结束状态清理",
-                POISON_ARROW_DEATH_REASON);
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 事件注册完成: 对局结束状态清理");
     }
 }
