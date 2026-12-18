@@ -55,11 +55,13 @@ public final class JiuhuEvents {
         org.agmas.harpymodloader.events.ModdedRoleAssigned.EVENT.register((player, role) -> {
             if (role == JiuhuRoles.JIUHU && player instanceof ServerPlayer sp) {
                 JiuhuMechanics.onAssigned(sp);
+                sp.refreshDimensions();
             }
         });
         org.agmas.harpymodloader.events.ModdedRoleRemoved.EVENT.register((player, role) -> {
             if (role == JiuhuRoles.JIUHU && player instanceof ServerPlayer sp) {
                 JiuhuMechanics.onFoxRoleRemoved(sp);
+                sp.refreshDimensions();
             }
         });
 

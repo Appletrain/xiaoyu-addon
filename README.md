@@ -1,8 +1,7 @@
 # xiaoyu —— StarRailExpress 附属模组（Addon）
 
-> 位置：`E:\yuanma\xiaoyu`　产物：`build/libs/xiaoyu-1.0.0.jar`（交付副本 `dist\xiaoyu-1.0.0.jar`）
-> 依赖：源 Mod `StarRailExpress`（`starrailexpress` ~4.3.0）+ **`habitrain_core` >= 2.0.25** + wathe + fabric-api + cloth-config
-> 原则：**只扩展、不修改源 Mod**，不使用 Mixin，优先走源 Mod / Core 的公开 API。
+> 工作区目录为 `mods/xiaoyu`，成品 `dist/xiaoyu-1.1.0.jar`。构建基线为 Java 21、SRE 5.0.0 和 Habitrain Core 2.1.2。
+> 角色优先使用 SRE / Core 的公开 API 注册。
 
 > ⚠️ **2026-10-16 变更：角色注册已从「原生 SRE」迁到「habitrain_core 角色扩展 API v2 托管」。**
 > 详见 §0b。角色本身的行为、数值、文案、商店、技能**一行未改**。
@@ -18,40 +17,14 @@
 
 ---
 
-## 0. 构建流程（重要：必须先构建源 Mod）
+## 0. 工作区构建
 
-附属模组依赖的是**源 Mod 的构建产物**（源 Mod 不在任何 Maven 仓库里），所以顺序固定：
+在工作区根目录执行 `./build-all.sh`（Windows 用 `.\build-all.ps1`），或按顺序在 SRE 与 Core 使用 wrapper 发布至 Maven Local 后，在小鱼仓执行 `./gradlew build --no-daemon`（Windows 用 `.\gradlew.bat build --no-daemon`）。
 
-```powershell
-# 1) 构建源 Mod（只需一次；源 Mod 代码更新后重跑）
-$env:JAVA_HOME='E:\桌面\整合包\java21'
-cd 'E:\yuanma\StarRailExpress-master'
-.\gradlew.bat build                      # 产物：build\libs\star_rail_express-4.3.0.jar
-
-# 2) 把源 Mod 产物复制进本工程 libs\
-Copy-Item 'E:\yuanma\StarRailExpress-master\build\libs\star_rail_express-4.3.0.jar' 'E:\yuanma\xiaoyu\libs\' -Force
-
-# 3) 构建附属模组
-cd 'E:\yuanma\xiaoyu'
-.\gradlew.bat build                      # 产物：build\libs\xiaoyu-1.0.0.jar
-```
-
-Java 21 环境：`E:\桌面\整合包\java21`（系统 PATH 里的 java 不是 21，必须显式设 `JAVA_HOME`）。
-本机已缓存 Gradle 9.6.1 + fabric-loom 1.17.13 + MC 1.21.1 映射，正常无需重新下载。
-
-`libs\` 里需要有 5 个 jar：
-
-| jar | 作用 | 来源 |
-|---|---|---|
-| `star_rail_express-4.3.0.jar` | 源 Mod | 上一步 1 的产物 |
-| `habitrain_core-2.0.25.jar` | **角色扩展 API v2 宿主** | 见 §0b-3（版本冲突的正确解法） |
-| `wathe-1.3.2.jar` | 源 Mod 前置 | |
-| `ratatouille-1.4.3-1.21.1.jar` | 源 Mod 前置 | |
-| `sre-lib-1.0.3.jar` | 源 Mod 前置 | |
-
-**部署到整合包**：只把 jar 放进 `mods\`，
-**必须在游戏完全退出后再复制**（游戏运行时复制会得到损坏的 zip，启动报 `ZipException: invalid LOC header`）。
-另外整合包**必须同时装 `habitrain_core >= 2.0.25`** —— 它是 `depends` 里的硬依赖，缺了会拒绝加载本模组。
+- 工作区构建从 Maven 读取 SRE 的 `:dev` 包和 Core 发布包。独立 CI 可以继续使用固定提交构建的本地包。
+- Wathe、Ratatouille、sre-lib、Voice Chat 和 GeckoLib 由 `shared-libs/` 或 `libs/` 提供。GeckoLib 4.9.2 已内嵌。
+- 原版按键的 `clickCount` 字段通过 `xiaoyu.accesswidener` 读取和清零。背包头像网格直接调用父类的 `addRenderableWidget`。
+- 构建会运行 JUnit 及 `tools/verify_xiaoyu_jar.py`，并将成品复制到工作区 `dist/`。独立构建默认归集到 `build/release/`。
 
 ---
 
@@ -726,13 +699,12 @@ AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
 | 玩家模型换动物 | 皮革噶得 `LeatherPigDisguiseRenderer` + `LeatherPigPlayerRenderMixin` | Minecraft 没有「替换实体渲染器」的公开 API，皮革噶得自己也走 Mixin |
 | 背包界面插头像网格 | 变形者 `MorphlingScreenMixin` inject `LimitedInventoryScreen` | 没有「往限定背包界面追加控件」的公开 API |
 
-**本项目实际只用了 3 个 Mixin（全部 client、全部有源 Mod 先例）**：
+妖姬的客户端 Mixin 如下。
 
 | Mixin | 目标 | 作用 |
 |---|---|---|
 | `AnimalDisguiseRenderMixin` | `PlayerRenderer.render` HEAD / cancellable | 取消人形模型，改渲染客户端假动物实体 |
 | `InventoryPlayerGridMixin` | `LimitedInventoryScreen.init` + `render` | 在商店下方追加玩家头像网格 |
-| `ScreenInvoker` | `Screen.addRenderableWidget` | `@Invoker` 访问器（该方法在 `Screen` 里是 `protected`，无法强转调用） |
 
 其余全部 Mixin-free：免伤走事件、碰撞靠隐身副作用、商店靠 `getShopEntries()` 重写。
 目标类名在编译期已烘成 intermediary（`class_1007` / `method_4215`），

@@ -7,7 +7,7 @@ import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import org.agmas.noellesroles.init.ModItems;
 
 /**
- * 「动作是否被禁止」的客户端判定（供 {@code BlockedActionMixin} 使用）。
+ * 「动作是否被禁止」的客户端判定（供 {@code ClientInputLockApi} 使用）。
  *
  * <p>为什么要客户端拦而不是服务端拦：
  * <ul>

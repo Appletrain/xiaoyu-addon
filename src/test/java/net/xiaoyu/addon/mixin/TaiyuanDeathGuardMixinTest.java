@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.mixin;
 
+import static org.junit.jupiter.api.Assertions.assertNull;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,12 +19,12 @@ class TaiyuanDeathGuardMixinTest {
 
     @ParameterizedTest
     @CsvSource({
-            "JiuhuExternalDeathMixin, xiaoyu$routeExternalJiuhuDeath",
-            "TaiyuanDeathGuardMixin, xiaoyu$routeExternalTaiyuanDeath"
+            "ExternalDeaths, routeJiuhu",
+            "ExternalDeaths, routeTaiyuan"
     })
     void externalDeathUsesOfficialKillFlowWithoutManualShieldMutation(String mixin, String handlerName)
             throws IOException {
-        var type = readClass("/net/xiaoyu/addon/mixin/" + mixin + ".class");
+        var type = readClass("/net/xiaoyu/addon/event/" + mixin + ".class");
         var handler = type.methods.stream()
                 .filter(method -> method.name.equals(handlerName))
                 .findFirst()
@@ -67,12 +68,11 @@ class TaiyuanDeathGuardMixinTest {
         assertTrue(gameMode.methods.stream().anyMatch(method ->
                 method.name.equals("killPlayer") && method.desc.equals(killPlayerDescriptor)));
 
-        String mixinConfig;
-        try (var input = getClass().getResourceAsStream("/xiaoyu.mixins.json")) {
-            assertNotNull(input);
-            mixinConfig = new String(input.readAllBytes(), StandardCharsets.UTF_8);
-        }
-        assertTrue(mixinConfig.contains("\"ForceDeathContextMixin\""));
+        assertNull(getClass().getResource("/xiaoyu.mixins.json"));
+        var registration = readClass("/net/xiaoyu/addon/XiaoyuGameRules.class");
+        assertTrue(registration.methods.stream().flatMap(method -> java.util.stream.StreamSupport.stream(
+                method.instructions.spliterator(), false)).anyMatch(instruction -> instruction instanceof MethodInsnNode call
+                && call.owner.equals("io/wifi/starrailexpress/api/GameMode") && call.name.equals("registerDeathScope")));
     }
 
     @Test

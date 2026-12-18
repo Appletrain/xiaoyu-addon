@@ -10,7 +10,26 @@ base {
     archivesName = project.archives_base_name
 }
 
+loom {
+    accessWidenerPath = file("src/main/resources/xiaoyu.accesswidener")
+}
+
 repositories {
+    mavenLocal()
+    def ghUser = providers.gradleProperty("gpr.user").orNull ?: System.getenv("GITHUB_ACTOR")
+    def ghToken = providers.gradleProperty("gpr.key").orNull ?: System.getenv("GITHUB_TOKEN")
+    if (ghUser && ghToken) {
+        ["star-rail-express": "org.agmas", "StarRail-Express-Further-modifications": "com.habitrain.core"].each { repo, moduleGroup ->
+            maven {
+                url = uri("https://maven.pkg.github.com/Appletrain/${repo}")
+                credentials {
+                    username = ghUser
+                    password = ghToken
+                }
+                content { includeGroup(moduleGroup) }
+            }
+        }
+    }
     maven { url 'https://maven.aliyun.com/repository/public/' }
     mavenCentral()
     maven { url "https://maven.shedaniel.me/" }
@@ -26,6 +45,15 @@ repositories {
     }
     flatDir { dirs "libs" }
 }
+
+def resolveVendorJar = { String filename ->
+    def dirs = [providers.gradleProperty("appletrainSharedLibs").orNull,
+                System.getenv("APPLETRAIN_SHARED_LIBS"), "libs", "../../shared-libs"]
+    def jar = dirs.findAll { it }.collect { file("${it}/${filename}") }.find { it.isFile() }
+    if (!jar) throw new GradleException("Missing vendor JAR: ${filename}")
+    return jar
+}
+def geckoLibJar = resolveVendorJar("geckolib-fabric-${project.minecraft_version}-${project.geckolib_version}.jar")
 
 dependencies {
     minecraft "com.mojang:minecraft:${project.minecraft_version}"
@@ -44,21 +72,22 @@ dependencies {
         exclude(group: "net.fabricmc.fabric-api")
     }
 
-    // ===== 本地 jar：与工作区 Core / SRE / 整合包依赖基线一致 =====
-    modImplementation files("libs/star_rail_express-${project.sre_version}.jar")
-    modImplementation files("libs/wathe-1.3.2.jar")
-    modImplementation files("libs/ratatouille-1.4.3-1.21.1.jar")
-    modImplementation files("libs/sre-lib-1.0.3.jar")
+    def standalone = !file("../../workspace.manifest.json").isFile()
+    modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:api") { transitive = false }
+    modCompileOnly("org.agmas:star_rail_express:${project.sre_version}:legacy-api") { transitive = false }
+    modCompileOnly("com.habitrain.core:habitrain_core:${project.habitrain_core_version}:api") { transitive = false }
+    modRuntimeOnly("org.agmas:star_rail_express:${project.sre_version}") { transitive = false }
+    modRuntimeOnly("com.habitrain.core:habitrain_core:${project.habitrain_core_version}") { transitive = false }
+    modImplementation files(resolveVendorJar("wathe-1.3.2.jar"))
+    modImplementation files(resolveVendorJar("ratatouille-1.4.3-1.21.1.jar"))
+    modImplementation files(resolveVendorJar("sre-lib-1.0.3.jar"))
 
     // 语音隔离 Mixin 需要 voicechat API 的类（仅编译期；运行时由语音 MOD 提供）
-    compileOnly files("libs/voicechat-api-2.6.0.jar")
-
-    // 哈比列车核心（habitrain_core >= 2.0.40）：角色扩展 API v2 + 效果归属 + 回滚事件
-    // 文件名由 gradle.properties 的 habitrain_core_version 决定，CI 也读同一个属性命名下载下来的 jar
-    modImplementation files("libs/habitrain_core-${project.habitrain_core_version}.jar")
+    def voiceApi = file("libs/voicechat-api-2.6.0.jar")
+    compileOnly files(standalone && voiceApi.isFile() ? voiceApi : resolveVendorJar("voicechat-fabric-1.21.1-2.6.18.jar"))
 
     // GeckoLib：本地离线 JAR，对齐服务端 geckolib-fabric-1.21.1-4.9.2.jar
-    modImplementation files("libs/geckolib-fabric-${project.minecraft_version}-${project.geckolib_version}.jar")
+    modImplementation files(geckoLibJar)
 
     testImplementation "org.junit.jupiter:junit-jupiter:5.10.2"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.10.2"
@@ -82,7 +111,18 @@ jar {
 }
 
 remapJar {
-    nestedJars.from(files("libs/geckolib-fabric-${project.minecraft_version}-${project.geckolib_version}.jar"))
+    nestedJars.from(files(geckoLibJar))
+}
+
+def releaseOutputDir = providers.gradleProperty("appletrainDistDir").map { file(it) }
+        .orElse(rootProject.file("../../dist").isDirectory()
+                ? rootProject.file("../../dist") : layout.buildDirectory.dir("release").get().asFile)
+tasks.register("copyDistJar", Copy) {
+    from(tasks.named("remapJar").flatMap { it.archiveFile })
+    into(releaseOutputDir)
+}
+tasks.named("assemble") {
+    dependsOn(tasks.named("copyDistJar"))
 }
 
 def targetJavaVersion = 21

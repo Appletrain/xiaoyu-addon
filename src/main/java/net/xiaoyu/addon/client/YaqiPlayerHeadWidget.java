@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.client;
 
+import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -39,7 +40,9 @@ import java.awt.*;
  * <li>变形冷却显示在玩家头像上，黑雾冷却继续由官方技能 HUD 显示。</li>
  * </ul>
  */
-public class YaqiPlayerHeadWidget extends Button {
+public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar {
+    @Override public void syncCustomSeatState() { syncSeatCooldown(); }
+
 
     /** 头像边长（像素）—— 与变形者一致。 */
     public static final int SIZE = 16;
@@ -63,6 +66,18 @@ public class YaqiPlayerHeadWidget extends Button {
 
     private final PlayerInfo info;
     private Component displayText = Component.empty();
+    private int seatCooldownSeconds;
+
+    // Core draws the adopted seat instead of calling this widget's renderWidget.
+    public void syncSeatCooldown() {
+        int seconds = (xiaoyu$transformCooldownTicks() + 19) / 20;
+        if (seconds == seatCooldownSeconds) return;
+        seatCooldownSeconds = seconds;
+        InventoryShopLayoutAccess.setCustomSeatState(this, seconds == 0 ? null :
+                new InventoryShopLayoutAccess.CustomSeatState(InventoryShopLayoutAccess.SeatBadgeKind.COOLDOWN,
+                        Component.literal(seconds + "s"),
+                        Component.translatable("hud.xiaoyu.yaoji.cooldown_short", seconds), true));
+    }
     private java.util.List<net.minecraft.util.FormattedCharSequence> cachedLines = new java.util.ArrayList<>();
 
     public YaqiPlayerHeadWidget(int x, int y, @NotNull PlayerInfo target) {

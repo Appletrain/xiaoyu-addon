@@ -43,6 +43,7 @@ public class XiaoyuAddon implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        XiaoyuGameRules.register();
         LOGGER.info("[xiaoyu] ===== 附属模组初始化开始 =====");
 
         // 1) 注册网络包类型（必须最早：后续事件注册会引用这些 payload）

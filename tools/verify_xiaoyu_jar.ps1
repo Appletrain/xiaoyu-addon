@@ -329,7 +329,7 @@ Check "yaoji: animal sync payload packaged" ($names -contains 'net/xiaoyu/addon/
 Check "yaoji: transform request payload packaged" ($names -contains 'net/xiaoyu/addon/network/YaqiTransformC2SPacket.class')
 Check "yaoji: animal disguise renderer packaged" ($names -contains 'net/xiaoyu/addon/client/AnimalDisguiseRenderer.class')
 Check "yaoji: player head widget packaged" ($names -contains 'net/xiaoyu/addon/client/YaqiPlayerHeadWidget.class')
-# The two (and only two) client mixins this project allows, plus the accessor they need.
+# The grid inherits addRenderableWidget directly from its screen superclass.
 Check "yaoji: PlayerRenderer mixin packaged" ($names -contains 'net/xiaoyu/addon/mixin/client/AnimalDisguiseRenderMixin.class')
 # lether_pig (source mod) injects at the SAME point (PlayerRenderer.render @ HEAD, cancellable) and its
 # pig form is PASSIVE (role-based), so it stays active while yaoji temporarily animalises that player.
@@ -338,10 +338,12 @@ $disguiseMixin = & $javap -v -p -cp $jar 'net.xiaoyu.addon.mixin.client.AnimalDi
 Check "yaoji: animal render mixin has priority=1500 (wins the render race vs leather_pig)" `
     ($disguiseMixin -match 'priority=1500')
 Check "yaoji: inventory grid mixin packaged" ($names -contains 'net/xiaoyu/addon/mixin/client/InventoryPlayerGridMixin.class')
-Check "yaoji: addRenderableWidget accessor mixin packaged" ($names -contains 'net/xiaoyu/addon/mixin/client/ScreenInvoker.class')
+Check "yaoji: obsolete screen invoker absent" ($names -notcontains 'net/xiaoyu/addon/mixin/client/ScreenInvoker.class')
+Check "taiyuan: access widener replaces KeyMappingAccessor" `
+    (($names -contains 'xiaoyu.accesswidener') -and ($names -notcontains 'net/xiaoyu/addon/mixin/client/KeyMappingAccessor.class'))
 Check "yaoji: client mixin config shipped" ($names -contains 'xiaoyu.client.mixins.json')
-Check "yaoji: mixin config lists both mixins + accessor" `
-    (($fmjExtraMixins -match 'AnimalDisguiseRenderMixin') -and ($fmjExtraMixins -match 'InventoryPlayerGridMixin') -and ($fmjExtraMixins -match 'ScreenInvoker'))
+Check "yaoji: mixin config lists both mixins without vanilla accessors" `
+    (($fmjExtraMixins -match 'AnimalDisguiseRenderMixin') -and ($fmjExtraMixins -match 'InventoryPlayerGridMixin') -and ($fmjExtraMixins -notmatch 'ScreenInvoker|KeyMappingAccessor'))
 # 2026-10-22: the frenzy drone mute was written but NEVER registered in the client config,
 # so taiyuan_frenzy stacked on top of the official ambient.psycho_drone (two tracks at once).
 Check "taiyuan: frenzy drone mute mixin is REGISTERED in the client config" `

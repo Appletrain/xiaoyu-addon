@@ -8,7 +8,6 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.xiaoyu.addon.XiaoyuAddon;
-import net.xiaoyu.addon.mixin.client.KeyMappingAccessor;
 import net.xiaoyu.addon.network.TaiyuanDetachC2S;
 import net.xiaoyu.addon.role.state.TaiyuanRoleData;
 import org.agmas.noellesroles.client.NoellesrolesClient;
@@ -28,7 +27,7 @@ import org.lwjgl.glfw.GLFW;
  * 在 {@code END_CLIENT_TICK} 无条件消费 {@code abilityBind.consumeClick()}，若放在
  * {@code END_CLIENT_TICK} 会永远拿不到按键。里世界期间又挂了 {@code SKILL_BANED}，
  * 上游 {@code MobEffectKeyMixin} 会把 {@code consumeClick()} 返回值改为 {@code false}，
- * 因此通过 {@link KeyMappingAccessor} 读取并清零原始 {@code clickCount}。
+ * 因此直接读取并清零原始 {@link KeyMapping#clickCount}。
  */
 public final class TaiyuanControlKeys {
 
@@ -132,12 +131,9 @@ public final class TaiyuanControlKeys {
      * <p>无论同一 tick 累积多少次点击都一次性清零，确保单次按键只发一条网络包。
      */
     private static boolean consumeAbilityBindBypassingBan(KeyMapping abilityBind) {
-        boolean triggered = false;
-        if (abilityBind instanceof KeyMappingAccessor accessor) {
-            if (accessor.xiaoyu$getClickCount() > 0) {
-                accessor.xiaoyu$setClickCount(0);
-                triggered = true;
-            }
+        boolean triggered = abilityBind.clickCount > 0;
+        if (triggered) {
+            abilityBind.clickCount = 0;
         }
         // 兼容 multi-key-bindings 等可能将副键点击存在独立队列的模组，并清干净残余点击
         while (abilityBind.consumeClick()) {

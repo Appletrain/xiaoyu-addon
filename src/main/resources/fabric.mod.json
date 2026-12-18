@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "xiaoyu",
+  "accessWidener": "xiaoyu.accesswidener",
   "version": "${version}",
   "name": "Xiaoyu Addon",
   "description": "StarRailExpress 附属模组：新增角色与新机制（基于源 Mod 的 API / 事件，不修改源 Mod）",
@@ -27,19 +28,10 @@
     "minecraft": "${minecraft_version}",
     "fabricloader": ">=0.18.2",
     "fabric-api": "*",
-    "starrailexpress": ">=5.0.0",
-    "habitrain_core": ">=2.1.0",
+    "starrailexpress": ">=5.1.0",
+    "habitrain_core": ">=2.2.0",
     "wathe": "*",
     "cloth-config": "*",
     "geckolib": ">=4.9.2"
-  },
-  "mixins": [
-    {
-      "config": "xiaoyu.mixins.json"
-    },
-    {
-      "config": "xiaoyu.client.mixins.json",
-      "environment": "client"
-    }
-  ]
+  }
 }

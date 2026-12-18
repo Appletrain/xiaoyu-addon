@@ -35,41 +35,14 @@ public final class YaqiClientSupport {
 
     /** 本地玩家当前是否处于淘汰休息区（/rest）。 */
     public static boolean isLocalPlayerResting() {
-        try {
-            return com.habitrain.core.client.EliminatedRestPromptState.isResting();
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return com.habitrain.core.api.client.ClientRestStateApi.isLocalResting();
     }
 
-    private static volatile java.lang.reflect.Method clientRestingCheck;
-    private static volatile boolean clientRestingResolved;
-
-    /** 指定 UUID 玩家当前是否处于淘汰休息区（/rest）。 */
     public static boolean isPlayerResting(UUID uuid) {
-        if (uuid == null) {
-            return false;
-        }
+        if (uuid == null) return false;
         var self = net.minecraft.client.Minecraft.getInstance().player;
-        if (self != null && uuid.equals(self.getUUID()) && isLocalPlayerResting()) {
-            return true;
-        }
-        try {
-            java.lang.reflect.Method method = clientRestingCheck;
-            if (!clientRestingResolved) {
-                clientRestingResolved = true;
-                try {
-                    Class<?> cls = Class.forName("com.habitrain.core.game.sre.rest.ClientRestingPlayersState");
-                    method = cls.getMethod("isResting", UUID.class);
-                    clientRestingCheck = method;
-                } catch (Throwable ignored) {
-                    method = null;
-                }
-            }
-            return method != null && Boolean.TRUE.equals(method.invoke(null, uuid));
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return (self != null && uuid.equals(self.getUUID()) && isLocalPlayerResting())
+                || com.habitrain.core.api.client.ClientRestStateApi.isResting(uuid);
     }
 
     /**

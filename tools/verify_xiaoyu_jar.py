@@ -120,32 +120,34 @@ def main() -> int:
             # Metadata & licensing (I11 / I13)
             for req in ("fabric.mod.json", "LICENSE", "COPYING", "NOTICE", "CREDITS",
                         "assets/xiaoyu/lang/zh_cn.json", "assets/xiaoyu/lang/en_us.json",
-                        "xiaoyu.mixins.json", "xiaoyu.client.mixins.json"):
+                        "net/xiaoyu/addon/client/XiaoyuAddonClient.class"):
                 v.check(f"jar: contains {req}", req in names, f"missing entry {req}")
 
             if "fabric.mod.json" in names:
                 fm = json.loads(zf.read("fabric.mod.json").decode("utf-8"))
                 deps = fm.get("depends", {})
                 v.check("meta: id is xiaoyu", fm.get("id") == "xiaoyu")
+                aw = fm.get("accessWidener")
+                v.check("meta: packaged Access Widener is remapped",
+                        aw == "xiaoyu.accesswidener" and aw in names
+                        and zf.read(aw).split()[:3] == [b"accessWidener", b"v2", b"intermediary"])
                 v.check("meta: license is LGPL-3.0", fm.get("license") == "LGPL-3.0")
-                v.check("meta: habitrain_core >=2.1.0", deps.get("habitrain_core") == ">=2.1.0",
+                v.check("meta: starrailexpress >=5.1.0", deps.get("starrailexpress") == ">=5.1.0",
+                        f"got {deps.get('starrailexpress')}")
+                v.check("meta: habitrain_core >=2.2.0", deps.get("habitrain_core") == ">=2.2.0",
                         f"got {deps.get('habitrain_core')}")
                 v.check("meta: fabricloader >=0.18.2", deps.get("fabricloader") == ">=0.18.2",
                         f"got {deps.get('fabricloader')}")
                 v.check("meta: geckolib >=4.9.2", deps.get("geckolib") == ">=4.9.2",
                         f"got {deps.get('geckolib')}")
 
-            if "xiaoyu.mixins.json" in names:
-                mx = json.loads(zf.read("xiaoyu.mixins.json").decode("utf-8"))
-                v.check("mixin: required is true with XiaoyuMixinPlugin",
-                        mx.get("required") is True
-                        and mx.get("plugin") == "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin")
-            if "xiaoyu.client.mixins.json" in names and "xiaoyu.client.optional.mixins.json" in names:
-                cmx = json.loads(zf.read("xiaoyu.client.mixins.json").decode("utf-8"))
-                omx = json.loads(zf.read("xiaoyu.client.optional.mixins.json").decode("utf-8"))
-                v.check("mixin: MutePsychoDroneMixin not duplicated in client mixins",
-                        "MutePsychoDroneMixin" not in cmx.get("client", [])
-                        and "MutePsychoDroneMixin" in omx.get("client", []))
+            v.check("mixin: common overrides retired and native handlers packaged",
+                    "xiaoyu.mixins.json" not in names and "net/xiaoyu/addon/XiaoyuGameRules.class" in names
+                    and "net/xiaoyu/addon/event/ExternalDeaths.class" in names
+                    and "net/xiaoyu/addon/client/RoleInventoryPanels.class" in names)
+            v.check("mixin: no player renderer overrides or duplicate client handlers",
+                    not fm.get("mixins") and not any(n.startswith("net/xiaoyu/addon/mixin/") for n in names)
+                    and not any(n.endswith("mixins.json") for n in names))
 
             if "NOTICE" in names and "CREDITS" in names and "LICENSE" in names:
                 license_txt = zf.read("LICENSE").decode("utf-8", errors="replace")
@@ -190,21 +192,6 @@ def main() -> int:
                 v.check("sounds: all xiaoyu:* sounds.json entries resolve to .ogg",
                         not missing_oggs, f"missing: {missing_oggs[:5]}")
 
-            # Mixin class existence in packaged jar
-            for mx_cfg_name, list_key in (
-                    ("xiaoyu.mixins.json", "mixins"),
-                    ("xiaoyu.client.mixins.json", "client"),
-                    ("xiaoyu.client.optional.mixins.json", "client")):
-                if mx_cfg_name in names:
-                    mx_obj = json.loads(zf.read(mx_cfg_name).decode("utf-8"))
-                    pkg = mx_obj.get("package", "").replace(".", "/")
-                    missing_classes = []
-                    for entry in mx_obj.get(list_key, []):
-                        cls_entry = f"{pkg}/{entry.replace('.', '/')}.class"
-                        if cls_entry not in names:
-                            missing_classes.append(cls_entry)
-                    v.check(f"mixin: all {mx_cfg_name} classes packaged",
-                            not missing_classes, f"missing: {missing_classes[:5]}")
 
     # Bytecode check via javap
     if javap and os.path.isfile(dev_path):
@@ -219,7 +206,7 @@ def main() -> int:
             "net.xiaoyu.addon.role.HabitrainRoleProvider",
             "net.xiaoyu.addon.role.TaiyuanMechanics",
             "net.xiaoyu.addon.role.YouhunMechanics",
-            "net.xiaoyu.addon.mixin.XiaoyuMixinPlugin",
+            "net.xiaoyu.addon.XiaoyuGameRules",
         ]
         res = subprocess.run([javap, "-cp", dev_path] + required_classes,
                              capture_output=True, text=True, check=False)
@@ -342,9 +329,13 @@ def main() -> int:
     v.check("I03: TaiyuanMechanics cleanupRoleLost preserves SPECTATOR_GRANTED for restoreBody",
             not re.search(r"cleanupRoleLost\s*\([^)]*\)\s*\{.*?SPECTATOR_GRANTED\.remove", taiyuan, re.S))
 
-    traitor_reward = code("src/main/java/net/xiaoyu/addon/mixin/TraitorTaskRewardMixin.java")
-    v.check("SRE-5.0: TraitorTaskRewardMixin restricts Redirect to ordinal = 0",
-            "ordinal = 0" in traitor_reward)
+    traitor_reward = code("src/main/java/net/xiaoyu/addon/XiaoyuGameRules.java")
+    v.check("SRE-5.1: traitor task reward uses server-side adjustment with parallel scaling",
+            all(token in traitor_reward for token in (
+                "QuestEvents.ADJUST_REWARD.register", "player instanceof ServerPlayer",
+                "Traitors.isTraitor(player)", "25 * (parallel ? GameConstants.PARALLEL_TASK_REWARD_MULTIPLIER : 1f)",
+                ": amount")) and not os.path.exists(os.path.join(
+                    addon_dir, "src/main/java/net/xiaoyu/addon/mixin/TraitorTaskRewardMixin.java")))
 
     # Optional upstream parity checks
     if src_dir and os.path.isdir(src_dir):

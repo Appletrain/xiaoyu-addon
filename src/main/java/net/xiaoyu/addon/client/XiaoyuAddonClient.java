@@ -1,5 +1,11 @@
 package net.xiaoyu.addon.client;
 
+import io.wifi.starrailexpress.event.client.OnRenderRoleName;
+import net.xiaoyu.addon.client.JiuhuFoxRenderSupport;
+import net.xiaoyu.addon.client.AnimalDisguiseRenderer;
+import com.habitrain.core.api.client.input.ClientInputLockApi;
+import io.wifi.starrailexpress.contract.client.RoleViewEvents;
+import io.wifi.starrailexpress.contract.match.PlayerRuleEvents;
 import io.wifi.starrailexpress.rules.ChatHudRules;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
@@ -37,6 +43,27 @@ public class XiaoyuAddonClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        OnRenderRoleName.RENDER_MODEL.register((player, yaw, delta, poses, buffers, light) ->
+                JiuhuFoxRenderSupport.isJiuhu(player) && JiuhuFoxRenderSupport.render(player, yaw, delta, poses, buffers, light));
+        OnRenderRoleName.RENDER_MODEL.register((player, yaw, delta, poses, buffers, light) ->
+                AnimalDisguiseRenderer.isAnimal(player) && AnimalDisguiseRenderer.render(player, yaw, delta, poses, buffers, light));
+        ClientInputLockApi.registerItemBlocker(XiaoyuActionGate::isItemBlocked);
+        PlayerRuleEvents.COUNTS_AS_ALIVE.register(player -> player.level().isClientSide()
+                && Minecraft.getInstance().player == player && TaiyuanClientSupport.isPossessingLocal());
+        RoleViewEvents.INSTINCT.register((target, current) -> {
+            var self = Minecraft.getInstance().player;
+            Integer marked = self == null ? null : TaiyuanInstincts.markColorOrNull(self, target);
+            return marked == null ? current : java.util.OptionalInt.of(marked);
+        });
+        RoleViewEvents.BLOCK_SCREEN.register(screen -> {
+            if (screen == null || screen instanceof TaiyuanPossessScreen || !TaiyuanClientSupport.isPossessingLocal()) return false;
+            String name = screen.getClass().getName().toLowerCase(java.util.Locale.ROOT);
+            if (!(screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen)
+                    && !name.contains("inventory") && !name.contains("shop")) return false;
+            Minecraft.getInstance().setScreen(new TaiyuanPossessScreen());
+            return true;
+        });
+        net.xiaoyu.addon.XiaoyuGameRules.installDisplay(TraitorDisplayRole::copyOf);
         net.xiaoyu.addon.role.catalog.JiuhuRoles.setClientChecker(JiuhuClientSupport::isJiuhu);
         // ⚠️ 两把弓都要注册：1.21.1 的 pulling / pull 是**逐个物品**的，
         //    漏了加强版 → 它拉弓时永远停在静止模型。
@@ -96,6 +123,7 @@ public class XiaoyuAddonClient implements ClientModInitializer {
         // 「退出里世界」，所以关掉官方那一行（showOnHud=false），这里自绘。
         TaiyuanSkillListHud.register();
         TaiyuanInstincts.register();
+        RoleInventoryPanels.register();
         TaiyuanWatchHud.register();
         TaiyuanFxHud.register();
         // 酒狐：好感度 HUD（粉色爱心 + 好感度 x/5，只画给自己）

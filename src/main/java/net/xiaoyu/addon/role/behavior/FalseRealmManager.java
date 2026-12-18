@@ -62,7 +62,6 @@ import org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
 import org.agmas.noellesroles.init.ModEffects;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -85,7 +84,6 @@ public final class FalseRealmManager {
     private static final int REWIND_TICKS = 100;
     private static final int REWIND_STRIDE_SLOW = 2;
     private static final int REWIND_STRIDE_FAST = 9;
-    private static final Field PER_PLAYER_KILLS_FIELD = resolvePerPlayerKillsField();
 
     private static final Map<UUID, Cast> ACTIVE = new LinkedHashMap<>();
     private static final Map<UUID, PendingRestore> PENDING_RESTORES = new ConcurrentHashMap<>();
@@ -94,16 +92,6 @@ public final class FalseRealmManager {
     private static boolean registered;
 
     private FalseRealmManager() {
-    }
-
-    private static Field resolvePerPlayerKillsField() {
-        try {
-            Field f = SREGameWorldComponent.class.getDeclaredField("perPlayerKills");
-            f.setAccessible(true);
-            return f;
-        } catch (Throwable ignored) {
-            return null;
-        }
     }
 
     static record Frame(long tick, double x, double y, double z, float yaw, float pitch) {
@@ -344,7 +332,7 @@ public final class FalseRealmManager {
 
         List<WorldItemSnapshot> worldItems = captureWorldItems(level, playArea);
         Map<BlockPos, List<ItemStack>> containers = captureContainers(level, playArea);
-        Map<UUID, Integer> playerKillsSnap = capturePlayerKills(level, gameWorld, snapshots.keySet());
+        Map<UUID, Integer> playerKillsSnap = gameWorld.snapshotPlayerKills();
         Map<UUID, KillInfoCopy> killInfoSnap = captureKillInfo(snapshots.keySet());
         Map<UUID, PlayerStatsData> statsSnap = capturePlayerStats(snapshots.keySet());
 
@@ -476,39 +464,6 @@ public final class FalseRealmManager {
                         out.put(pos.immutable(), items);
                     }
                 }
-            }
-        }
-        return out;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static Map<UUID, Integer> capturePlayerKills(ServerLevel level, SREGameWorldComponent gameWorld,
-                                                          Set<UUID> snapshotIds) {
-        Map<UUID, Integer> out = new LinkedHashMap<>();
-        if (PER_PLAYER_KILLS_FIELD != null) {
-            try {
-                Object raw = PER_PLAYER_KILLS_FIELD.get(gameWorld);
-                if (raw instanceof Map<?, ?> map) {
-                    for (Map.Entry<?, ?> e : map.entrySet()) {
-                        if (e.getKey() instanceof UUID id && e.getValue() instanceof Integer count) {
-                            out.put(id, count);
-                        }
-                    }
-                    return out;
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-        for (UUID id : snapshotIds) {
-            int kills = gameWorld.getPlayerKills(id);
-            if (kills > 0) {
-                out.put(id, kills);
-            }
-        }
-        for (ServerPlayer player : level.players()) {
-            int kills = gameWorld.getPlayerKills(player.getUUID());
-            if (kills > 0) {
-                out.put(player.getUUID(), kills);
             }
         }
         return out;
@@ -1028,31 +983,10 @@ public final class FalseRealmManager {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static void restoreKillTracking(ServerLevel level, Cast cast) {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
         if (gameWorld != null) {
-            boolean restoredMap = false;
-            if (PER_PLAYER_KILLS_FIELD != null) {
-                try {
-                    Object raw = PER_PLAYER_KILLS_FIELD.get(gameWorld);
-                    if (raw instanceof Map<?, ?> map) {
-                        Map<UUID, Integer> mutable = (Map<UUID, Integer>) map;
-                        mutable.clear();
-                        mutable.putAll(cast.playerKillsSnapshot());
-                        restoredMap = true;
-                    }
-                } catch (Throwable ignored) {
-                }
-            }
-            if (!restoredMap) {
-                gameWorld.resetPerPlayerKills();
-                for (Map.Entry<UUID, Integer> e : cast.playerKillsSnapshot().entrySet()) {
-                    for (int i = 0; i < e.getValue(); i++) {
-                        gameWorld.addPlayerKill(e.getKey());
-                    }
-                }
-            }
+            gameWorld.restorePlayerKills(cast.playerKillsSnapshot());
             gameWorld.sync();
         }
 

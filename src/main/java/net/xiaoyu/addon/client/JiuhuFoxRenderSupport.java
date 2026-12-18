@@ -42,6 +42,7 @@ import java.util.UUID;
  * 血量比例不对就永远看不到它。
  */
 public final class JiuhuFoxRenderSupport {
+    private static final java.util.Map<Player, Boolean> previousForms = new java.util.WeakHashMap<>();
 
     /** 玩家 UUID → 该玩家的假狐狸实体（永不加入世界）。 */
     private static final Map<UUID, JiuhuFoxEntity> FOXES = new HashMap<>();
@@ -97,6 +98,12 @@ public final class JiuhuFoxRenderSupport {
             FOXES.clear();
         }
         JiuhuRoles.setClientHasFox(present);
+        if (minecraft.level != null) {
+            for (Player player : minecraft.level.players()) {
+                boolean fox = JiuhuClientSupport.isJiuhu(player);
+                if (fox != Boolean.TRUE.equals(previousForms.put(player, fox))) player.refreshDimensions();
+            }
+        } else previousForms.clear();
     }
 
     /**
@@ -227,6 +234,7 @@ public final class JiuhuFoxRenderSupport {
 
     /** 断线/换世界时清空，避免残留假实体。 */
     public static void clearAll() {
+        previousForms.clear();
         FOXES.clear();
         BOARD_PLACED.clear();
         boardCacheTick = Long.MIN_VALUE;
