@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
 import com.habitrain.core.api.MatchRestStateApi;
 import com.habitrain.core.api.role.v2.RoleChangeApi;
@@ -153,7 +154,7 @@ public final class TaiyuanMechanics {
             return false;
         }
         if (data.getState() == TaiyuanRoleData.State.NORMAL) {
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || player.isSpectator()) {
+            if (!PlayerParticipation.isActive(player) || player.isSpectator()) {
                 return false;
             }
         } else if (data.getState() == TaiyuanRoleData.State.POSSESSING) {
@@ -167,7 +168,7 @@ public final class TaiyuanMechanics {
                 || !GameUtils.isGameRunning(player.level())
                 || MatchRestStateApi.isResting(player)
                 || host.level() != player.level()
-                || !GameUtils.isPlayerAliveAndSurvival(host)
+                || !PlayerParticipation.isActive(host)
                 || MatchRestStateApi.isResting(host)) {
             return false;
         }
@@ -1139,7 +1140,7 @@ public final class TaiyuanMechanics {
         POSSESS_TICK_STAMP.put(player.getUUID(), time);
 
         ServerPlayer host = resolvePlayer(level, data.getPossessTarget());
-        if (host == null || !GameUtils.isPlayerAliveAndSurvival(host)) {
+        if (host == null || !PlayerParticipation.isActive(host)) {
             detachToRealm(player, data);
             return;
         }
@@ -1206,7 +1207,7 @@ public final class TaiyuanMechanics {
             tickCrouchWatch(player, data, level, target, time);
         } else {
             if (target instanceof ServerPlayer host) {
-                if (!GameUtils.isPlayerAliveAndSurvival(host)) {
+                if (!PlayerParticipation.isActive(host)) {
                     realDeath(player, data, null, "hold_host_dead");
                     return;
                 }
@@ -1248,7 +1249,7 @@ public final class TaiyuanMechanics {
                 if (other == ghost || other == host) {
                     continue;   // 游魂自己不算、宿主自己不算
                 }
-                if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+                if (!PlayerParticipation.isActive(other)) {
                     continue;
                 }
                 double dist = other.position().distanceTo(host.position());

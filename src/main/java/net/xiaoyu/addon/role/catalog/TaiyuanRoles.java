@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.catalog;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
@@ -171,7 +172,7 @@ public final class TaiyuanRoles {
         if (!data.getMarks().isEmpty()) {
             boolean changed = data.getMarks().removeIf(id -> {
                 ServerPlayer p = TaiyuanMechanics.resolvePlayer(player.serverLevel(), id);
-                return p == null || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(p);
+                return p == null || !PlayerParticipation.isActive(p);
             });
             if (changed) {
                 data.sync();

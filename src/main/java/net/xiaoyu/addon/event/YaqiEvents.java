@@ -7,7 +7,7 @@ import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.game.GameConstants;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.fabricmc.fabric.api.entity.event.v1.ServerEntityWorldChangeEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -69,7 +69,7 @@ public final class YaqiEvents {
             if (victim == null || victim.level() == null) {
                 return true;
             }
-            if (io.wifi.starrailexpress.SRE.isLobby) {
+            if (io.wifi.starrailexpress.api.role.RoleRuntime.inLobby()) {
                 return true;   // 大厅不处理
             }
 
@@ -213,7 +213,7 @@ public final class YaqiEvents {
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(sender.level());
         if (game == null || !game.isRunning() || !YaqiRoles.isYaqi(game, sender)
-                || !GameUtils.isPlayerAliveAndSurvival(sender) || MatchRestStateApi.isResting(sender)) {
+                || !PlayerParticipation.isActive(sender) || MatchRestStateApi.isResting(sender)) {
             return;   // 不是存活非休息区妖姬 / 对局未进行：静默忽略
         }
         if (sender.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)

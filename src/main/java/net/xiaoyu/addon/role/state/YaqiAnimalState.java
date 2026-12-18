@@ -2,7 +2,7 @@ package net.xiaoyu.addon.role.state;
 
 import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.RandomSource;
@@ -154,7 +154,7 @@ public final class YaqiAnimalState {
 
     /** 便捷：该玩家是否还是"本局进行中"的存活且非休息区玩家（变形只对这类人生效）。 */
     public static boolean isEligibleTarget(ServerPlayer target) {
-        if (target == null || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
+        if (target == null || !PlayerParticipation.isActive(target) || MatchRestStateApi.isResting(target)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());

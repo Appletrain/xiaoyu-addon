@@ -2,7 +2,7 @@ package net.xiaoyu.addon.item;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -115,7 +115,7 @@ public class WanfaTalismanItem extends Item {
         }
 
         // 只能对活人用：官方判死是 setGameMode(SPECTATOR)，isPlayerAliveAndSurvival 已把旁观算死
-        if (!GameUtils.isPlayerAliveAndSurvival(victim)) {
+        if (!PlayerParticipation.isActive(victim)) {
             caster.displayClientMessage(Component.translatable("message.xiaoyu.gao_xiaodi.talisman_invalid")
                     .withStyle(ChatFormatting.RED), true);
             return InteractionResult.SUCCESS;

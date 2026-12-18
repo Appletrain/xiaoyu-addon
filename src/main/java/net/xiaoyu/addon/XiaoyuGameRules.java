@@ -1,6 +1,6 @@
 package net.xiaoyu.addon;
 
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.api.WorldInteractionRules;
 import io.wifi.starrailexpress.api.GameMode;
 import net.minecraft.world.entity.player.Player;
@@ -34,8 +34,8 @@ public final class XiaoyuGameRules {
             UUID to = TaiyuanMechanics.voicePartnerOf(receiver);
             if (from == null && to == null) return null;
             if (receiver.getUUID().equals(from) || sender.getUUID().equals(to)) return false;
-            if (TaiyuanMechanics.isPossessing(receiver) && !GameUtils.isPlayerAliveAndSurvival(sender)) return true;
-            if (TaiyuanMechanics.isPossessing(sender) && !GameUtils.isPlayerAliveAndSurvival(receiver)) return true;
+            if (TaiyuanMechanics.isPossessing(receiver) && !PlayerParticipation.isActive(sender)) return true;
+            if (TaiyuanMechanics.isPossessing(sender) && !PlayerParticipation.isActive(receiver)) return true;
             if (from != null) return true;
             return null;
         });

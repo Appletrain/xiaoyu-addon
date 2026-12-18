@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.action;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
@@ -179,7 +180,7 @@ public final class TaiyuanSkills {
             if (other.isSpectator()) {
                 continue;
             }
-            if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (!PlayerParticipation.isActive(other)) {
                 continue;
             }
             java.util.Optional<net.minecraft.world.phys.Vec3> hit =

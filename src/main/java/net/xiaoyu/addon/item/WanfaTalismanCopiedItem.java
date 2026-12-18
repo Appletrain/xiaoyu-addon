@@ -2,7 +2,7 @@ package net.xiaoyu.addon.item;
 
 import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -92,7 +92,7 @@ public class WanfaTalismanCopiedItem extends Item {
         if (!(player instanceof ServerPlayer caster)) {
             return InteractionResultHolder.pass(player.getItemInHand(hand));
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(caster) || MatchRestStateApi.isResting(caster)) {
+        if (!PlayerParticipation.isActive(caster) || MatchRestStateApi.isResting(caster)) {
             return InteractionResultHolder.pass(caster.getItemInHand(hand));
         }
         if (blockedByCooldown(caster, true)) {

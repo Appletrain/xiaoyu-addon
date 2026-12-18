@@ -1,7 +1,7 @@
 package net.xiaoyu.addon.client;
 
 import io.wifi.starrailexpress.api.data.RoleData;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.event.client.RoleInstinctEvents;
 import io.wifi.starrailexpress.util.Color;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
@@ -91,10 +91,10 @@ public final class XiaoyuInstincts {
      * 只认 {@link ChanghongXianRoleData#isAwakenActive()}。
      */
     private static void tickAwakenInstinctLock(net.minecraft.client.player.LocalPlayer player) {
-        if (player == null || SREClient.gameComponent == null) {
+        if (player == null || RoleClient.game() == null) {
             return;
         }
-        var role = SREClient.gameComponent.getRole(player);
+        var role = RoleClient.game().getRole(player);
         if (role == null || !AddonRoles.CHANGHONG_XIAN_ID.equals(role.identifier())) {
             return;
         }

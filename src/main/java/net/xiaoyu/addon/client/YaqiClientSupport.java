@@ -1,7 +1,7 @@
 package net.xiaoyu.addon.client;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.minecraft.client.player.LocalPlayer;
 import net.xiaoyu.addon.role.catalog.YaqiRoles;
 
@@ -30,7 +30,7 @@ public final class YaqiClientSupport {
         if (YaqiRoles.YAQI == null) {
             return false;   // 角色还没注册（理论上不会发生）
         }
-        return SREClient.isRole(YaqiRoles.YAQI);
+        return RoleClient.isRole(YaqiRoles.YAQI);
     }
 
     /** 本地玩家当前是否处于淘汰休息区（/rest）。 */
@@ -50,19 +50,19 @@ public final class YaqiClientSupport {
      * 必须处于对局运行中、本地存活非旁观、未进入淘汰休息区且角色为妖姬。
      */
     public static boolean canUseYaqiInventoryGrid(LocalPlayer player) {
-        if (player == null || YaqiRoles.YAQI == null || SREClient.gameComponent == null) {
+        if (player == null || YaqiRoles.YAQI == null || RoleClient.game() == null) {
             return false;
         }
-        if (!SREClient.isGameRunning()
-                || SREClient.gameComponent.getGameStatus() == SREGameWorldComponent.GameStatus.INACTIVE) {
+        if (!RoleClient.isGameRunning()
+                || RoleClient.game().getGameStatus() == SREGameWorldComponent.GameStatus.INACTIVE) {
             return false;
         }
         if (player.isSpectator()
-                || !SREClient.isPlayerAliveAndInSurvival()
+                || !RoleClient.isPlayerAliveAndInSurvival()
                 || isLocalPlayerResting()
                 || isPlayerResting(player.getUUID())) {
             return false;
         }
-        return SREClient.isRole(YaqiRoles.YAQI);
+        return RoleClient.isRole(YaqiRoles.YAQI);
     }
 }

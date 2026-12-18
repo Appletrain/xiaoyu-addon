@@ -1,7 +1,7 @@
 package net.xiaoyu.addon.event;
 
 import com.habitrain.core.api.EffectOwnershipApi;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREWorldBlackoutComponent;
@@ -121,7 +121,7 @@ public final class AddonEvents {
         net.xiaoyu.addon.item.WanfaChatCast.register();       // 万法符 · 文本技能（电报员/广播员）的聊天输入通道
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             // 与源 Mod 一致：大厅不处理
-            if (SRE.isLobby) {
+            if (RoleRuntime.inLobby()) {
                 return true;
             }
             if (!(entity instanceof ServerPlayer victim) || victim.isSpectator()) {
@@ -184,7 +184,7 @@ public final class AddonEvents {
         // 源 Mod 的可靠死亡回调（死亡已成定局）是 OnPlayerDeath / OnPlayerDeathWithKiller，
         // 触发点唯一：GameMode.java:738 / :740。
         OnPlayerDeathWithKiller.EVENT.register((victimPlayer, killer, deathReason) -> {
-            if (SRE.isLobby || !(victimPlayer instanceof ServerPlayer victim)) {
+            if (RoleRuntime.inLobby() || !(victimPlayer instanceof ServerPlayer victim)) {
                 return;
             }
             // 先做「阵亡收尾」：停【日月转轮】跟随光环 + 撤掉我们点亮过的高亮 + 清觉醒/窗口倒计时。

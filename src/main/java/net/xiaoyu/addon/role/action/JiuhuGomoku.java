@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.action;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
@@ -54,7 +55,7 @@ public final class JiuhuGomoku {
 
     /** G 技能入口：有棋盘就收回，没有就放置。 */
     public static boolean toggle(ServerPlayer fox) {
-        if (fox == null || !GameUtils.isPlayerAliveAndSurvival(fox) || MatchRestStateApi.isResting(fox)
+        if (fox == null || !PlayerParticipation.isActive(fox) || MatchRestStateApi.isResting(fox)
                 || !JiuhuRoles.isJiuhu(fox)) {
             return false;
         }

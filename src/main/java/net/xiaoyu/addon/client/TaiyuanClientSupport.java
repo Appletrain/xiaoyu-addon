@@ -1,6 +1,6 @@
 package net.xiaoyu.addon.client;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.api.data.RoleData;
 import net.minecraft.client.Minecraft;
 import net.xiaoyu.addon.role.state.TaiyuanRoleData;
@@ -22,7 +22,7 @@ public final class TaiyuanClientSupport {
         if (TaiyuanRoles.TAIYUAN == null) {
             return false;
         }
-        return SREClient.isRole(TaiyuanRoles.TAIYUAN);
+        return RoleClient.isRole(TaiyuanRoles.TAIYUAN);
     }
 
     /** 本地玩家的太渊数据（已同步到客户端），拿不到返回 null。 */

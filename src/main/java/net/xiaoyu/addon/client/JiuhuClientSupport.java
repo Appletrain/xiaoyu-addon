@@ -1,7 +1,7 @@
 package net.xiaoyu.addon.client;
 
 import io.wifi.starrailexpress.api.data.RoleData;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.minecraft.client.Minecraft;
 import net.xiaoyu.addon.role.state.JiuhuRoleData;
 import net.xiaoyu.addon.role.catalog.JiuhuRoles;
@@ -16,10 +16,10 @@ public final class JiuhuClientSupport {
 
     /** 任意玩家在客户端视角下是不是酒狐（按 identifier 兼容倒戈者显示副本）。 */
     public static boolean isJiuhu(net.minecraft.world.entity.player.Player player) {
-        if (player == null || SREClient.gameComponent == null) {
+        if (player == null || RoleClient.game() == null) {
             return false;
         }
-        var role = SREClient.gameComponent.getRole(player);
+        var role = RoleClient.game().getRole(player);
         return role != null && JiuhuRoles.JIUHU_ID.equals(role.identifier());
     }
 

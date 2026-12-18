@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import com.habitrain.core.api.MatchRestStateApi;
@@ -231,8 +232,8 @@ public final class JiuhuMechanics {
         }
         if (feeder.level() != fox.level()
                 || !GameUtils.isGameRunning(fox.level())
-                || !GameUtils.isPlayerAliveAndSurvival(feeder)
-                || !GameUtils.isPlayerAliveAndSurvival(fox)
+                || !PlayerParticipation.isActive(feeder)
+                || !PlayerParticipation.isActive(fox)
                 || MatchRestStateApi.isResting(feeder)
                 || MatchRestStateApi.isResting(fox)) {
             return InteractionResult.PASS;
@@ -322,7 +323,7 @@ public final class JiuhuMechanics {
      */
     public static boolean transformIntoFox(ServerPlayer target) {
         if (target == null || !GameUtils.isGameRunning(target.level())
-                || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
+                || !PlayerParticipation.isActive(target) || MatchRestStateApi.isResting(target)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(target.level());
@@ -393,7 +394,7 @@ public final class JiuhuMechanics {
      */
     public static boolean bindMaster(ServerPlayer fox, UUID targetId) {
         if (fox == null || targetId == null || !GameUtils.isGameRunning(fox.level())
-                || !GameUtils.isPlayerAliveAndSurvival(fox) || MatchRestStateApi.isResting(fox)
+                || !PlayerParticipation.isActive(fox) || MatchRestStateApi.isResting(fox)
                 || !JiuhuRoles.isJiuhu(SREGameWorldComponent.KEY.get(fox.level()), fox)) {
             return false;
         }
@@ -411,7 +412,7 @@ public final class JiuhuMechanics {
         ServerPlayer target = fox.getServer() == null ? null
                 : fox.getServer().getPlayerList().getPlayer(targetId);
         if (target == null || target == fox || target.level() != fox.level()
-                || !GameUtils.isPlayerAliveAndSurvival(target) || MatchRestStateApi.isResting(target)) {
+                || !PlayerParticipation.isActive(target) || MatchRestStateApi.isResting(target)) {
             return false;
         }
         data.setMaster(targetId);
@@ -742,7 +743,7 @@ public final class JiuhuMechanics {
         if (tomb.isRemoved() || tomb.level() != level || round == null || !round.equals(tomb.getRoundId())
                 || isTombstoneInvalidated(tomb.getUUID())
                 || game == null || !game.isRunning()
-                || !GameUtils.isPlayerAliveAndSurvival(clicker) || MatchRestStateApi.isResting(clicker)
+                || !PlayerParticipation.isActive(clicker) || MatchRestStateApi.isResting(clicker)
                 || clicker.distanceToSqr(tomb) > 36.0D
                 || game.getRole(clicker) == null || !clicker.getUUID().equals(tomb.getMasterId())
                 || tomb.getOwnerId() == null) {
@@ -763,7 +764,7 @@ public final class JiuhuMechanics {
         if (fox.level() != level) {
             fox.teleportTo(level, tomb.getX(), tomb.getY(), tomb.getZ(), fox.getYRot(), fox.getXRot());
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(fox) || fox.level() != level) {
+        if (!PlayerParticipation.isActive(fox) || fox.level() != level) {
             XiaoyuAddon.LOGGER.warn("[xiaoyu] 酒狐墓碑复活未到达本维度存活态，取消扣费与销毁墓碑: fox={} dim={}",
                     fox.getGameProfile().getName(), fox.level().dimension().location());
             return InteractionResult.FAIL;

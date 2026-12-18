@@ -1,7 +1,8 @@
 package net.xiaoyu.addon.event;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
@@ -76,7 +77,7 @@ public final class TaiyuanEvents {
     public static void register() {
         // ---------- ① 致死：有击杀者 ----------
         AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
-            if (victim == null || victim.level() == null || SRE.isLobby) {
+            if (victim == null || victim.level() == null || RoleRuntime.inLobby()) {
                 return true;
             }
             // 强制阵亡会忽略取消结果；先跳过宿主替抗和旧状态转换，留给阵亡后清理。
@@ -137,7 +138,7 @@ public final class TaiyuanEvents {
             if (!(killer instanceof ServerPlayer sp) || victim == null) {
                 return;
             }
-            if (SRE.isLobby) {
+            if (RoleRuntime.inLobby()) {
                 return;
             }
             TaiyuanMechanics.onKill(sp, victim);
@@ -149,7 +150,7 @@ public final class TaiyuanEvents {
         //    误判成 killer==null ⇒ 走「替抗转游魂」分支（应为里世界）。
         //    太渊本体的死亡统一交给带 killer 的 ① 与护盾后的 ⑦。
         AllowPlayerDeath.EVENT.register((player, deathReason) -> {
-            if (player == null || player.level() == null || SRE.isLobby) {
+            if (player == null || player.level() == null || RoleRuntime.inLobby()) {
                 return true;
             }
             if (ForceDeathContext.isForced(player)) {
@@ -170,7 +171,7 @@ public final class TaiyuanEvents {
 
         // ---------- ③ 伤害拦截 ----------
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-            if (entity == null || entity.level() == null || SRE.isLobby) {
+            if (entity == null || entity.level() == null || RoleRuntime.inLobby()) {
                 return true;
             }
             if (entity instanceof ServerPlayer sp) {
@@ -328,7 +329,7 @@ public final class TaiyuanEvents {
                     }
                     // 只能在「正常 / 已附身」时发起（切换 = 重新附身）；禁止真死旁观者借附身自我复活
                     if (data.getState() == TaiyuanRoleData.State.NORMAL) {
-                        if (!GameUtils.isPlayerAliveAndSurvival(sender) || sender.isSpectator()) {
+                        if (!PlayerParticipation.isActive(sender) || sender.isSpectator()) {
                             return;
                         }
                     } else if (data.getState() == TaiyuanRoleData.State.POSSESSING) {

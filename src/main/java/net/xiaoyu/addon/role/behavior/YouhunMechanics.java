@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
 import com.habitrain.core.api.MatchRestStateApi;
 import com.habitrain.core.api.role.v2.RoleChangeApi;
@@ -164,7 +165,7 @@ public final class YouhunMechanics {
 
     public static void tick(ServerPlayer player, YouhunRoleData data) {
         // 已经死了（被击杀 / 回合结束）：立刻收拾干净，绝不允许死者再去夺舍
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!PlayerParticipation.isActive(player)) {
             clear(player);
             return;
         }
@@ -204,7 +205,7 @@ public final class YouhunMechanics {
         }
         if (AddonRoundCleanup.roundId(player.serverLevel()) == null
                 || !GameUtils.isGameRunning(player.level())
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || MatchRestStateApi.isResting(player)) {
             return false;
         }
@@ -221,7 +222,7 @@ public final class YouhunMechanics {
         if (!corpse) {
             if (!(target instanceof ServerPlayer heldHost)
                     || heldHost.level() != player.level()
-                    || !GameUtils.isPlayerAliveAndSurvival(heldHost)
+                    || !PlayerParticipation.isActive(heldHost)
                     || MatchRestStateApi.isResting(heldHost)) {
                 return false;
             }
@@ -310,7 +311,7 @@ public final class YouhunMechanics {
             // 活人宿主：每 tick 传送钉住（与附身同款）
             player.teleportTo(host.serverLevel(), host.getX(), host.getY(), host.getZ(),
                     player.getYRot(), player.getXRot());
-            if (!GameUtils.isPlayerAliveAndSurvival(host)) {
+            if (!PlayerParticipation.isActive(host)) {
                 // 用户 2026-10-22 定稿：**宿主阵亡 ⇒ 游魂跟着阵亡**（游戏内角色介绍同款文案）。
                 //   ⚠️ 2026-10-21 那条「回游魂、从暂停处继续读」已作废，
                 //      原实现 backToWraith() 已删除 —— 不要把它接回来。
@@ -385,7 +386,7 @@ public final class YouhunMechanics {
             if (other == ghost || other == host) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (!PlayerParticipation.isActive(other)) {
                 continue;
             }
             boolean looking = other.position().distanceTo(host.position())
@@ -448,7 +449,7 @@ public final class YouhunMechanics {
             if (other == wraith) {
                 continue;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+            if (!PlayerParticipation.isActive(other)) {
                 continue;
             }
             boolean crouching = other.isShiftKeyDown()

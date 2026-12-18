@@ -6,7 +6,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
@@ -55,7 +55,7 @@ public final class WanfaChatCast {
         UUID roundId = AddonRoundCleanup.roundId(level);
         SRERole role = game == null ? null : game.getRole(caster);
         if (game == null || !game.isRunning() || roundId == null || role == null
-                || !GameUtils.isPlayerAliveAndSurvival(caster) || MatchRestStateApi.isResting(caster)) {
+                || !PlayerParticipation.isActive(caster) || MatchRestStateApi.isResting(caster)) {
             return;
         }
         PENDING.put(caster.getUUID(), new Pending(
@@ -117,7 +117,7 @@ public final class WanfaChatCast {
                     || liveRound == null || !Objects.equals(pending.roundId(), liveRound)
                     || game == null || !game.isRunning()
                     || !Objects.equals(game.getRole(sender), pending.role())
-                    || !GameUtils.isPlayerAliveAndSurvival(sender)
+                    || !PlayerParticipation.isActive(sender)
                     || MatchRestStateApi.isResting(sender)
                     || !pending.canCast().test(sender)) {
                 return true;

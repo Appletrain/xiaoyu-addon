@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.item;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.DropRevolverWhenDead;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties.LeftClickKillable;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -76,7 +77,7 @@ public class SanzhenSwordItem extends SwordItem implements LeftClickKillable, Dr
         if (!(targetE instanceof Player target)) {
             return InteractionResult.FAIL;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(attacker) || !GameUtils.isPlayerAliveAndSurvival(target)) {
+        if (!PlayerParticipation.isActive(attacker) || !PlayerParticipation.isActive(target)) {
             return InteractionResult.FAIL;
         }
         // 开局安全时间（2026-11-02 用户要求「仿照绯想之剑」）：

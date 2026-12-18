@@ -2,7 +2,7 @@ package net.xiaoyu.addon.entity;
 
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
@@ -165,7 +165,7 @@ public class XianArrowEntity extends AbstractArrow {
      * 线段先做方块裁剪，避免出现「隔着墙把玩家炸了」。
      */
     private void sweepPlayerHits() {
-        if (!SWEEP_PLAYER_HITS || this.detonated || this.level().isClientSide || SRE.isLobby) {
+        if (!SWEEP_PLAYER_HITS || this.detonated || this.level().isClientSide || RoleRuntime.inLobby()) {
             return;
         }
         if (!(this.level() instanceof ServerLevel server)) {

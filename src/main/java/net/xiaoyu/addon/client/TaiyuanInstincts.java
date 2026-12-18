@@ -58,7 +58,7 @@ public final class TaiyuanInstincts {
             return null;
         }
         // 便宜判断：不是太渊就直接放行（BEFORE 事件对每个实体、每个玩家每帧都会跑）
-        var game = io.wifi.starrailexpress.client.SREClient.gameComponent;
+        var game = io.wifi.starrailexpress.api.role.RoleClient.game();
         var viewerRole = game == null ? null : game.getRole(viewer);
         if (viewerRole == null || !TaiyuanRoles.TAIYUAN_ID.equals(viewerRole.identifier())) {
             return null;

@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.action;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import dev.doctor4t.wathe.util.ShopEntry;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -116,7 +117,7 @@ public final class YaqiShop {
                 }
                 // 只有存活且非休息区的妖姬本人能触发（防止死亡/休息区或共享商店条目触发）
                 if (!game.isRole(caster, YaqiRoles.YAQI)
-                        || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(caster)
+                        || !PlayerParticipation.isActive(caster)
                         || com.habitrain.core.api.MatchRestStateApi.isResting(caster)) {
                     return false;
                 }
@@ -136,7 +137,7 @@ public final class YaqiShop {
 
         for (ServerPlayer target : caster.serverLevel().players()) {
             if (target == caster
-                    || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(target)
+                    || !PlayerParticipation.isActive(target)
                     || com.habitrain.core.api.MatchRestStateApi.isResting(target)) {
                 continue;
             }

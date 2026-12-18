@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.catalog;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
 import com.habitrain.core.api.role.v2.RoleKey;
 import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
@@ -270,7 +271,7 @@ public final class YaqiRoles {
         }
 
         // 阵亡 / 旁观 / 淘汰休息区：收尾，且不再推进（阵亡后不该还挂着黑雾）
-        if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)
+        if (!PlayerParticipation.isActive(player)
                 || com.habitrain.core.api.MatchRestStateApi.isResting(player)) {
             if (data.isMistActive()) {
                 data.clearMist();

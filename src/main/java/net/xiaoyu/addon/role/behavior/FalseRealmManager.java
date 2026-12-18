@@ -1,9 +1,10 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
 import com.habitrain.core.api.MatchRestStateApi;
 import com.habitrain.core.api.match.MatchRollbackEvents;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.replay.GameReplayData;
@@ -275,7 +276,7 @@ public final class FalseRealmManager {
             return false;
         }
         ServerLevel level = caster.serverLevel();
-        if (SRE.isLobby || level == null) {
+        if (RoleRuntime.inLobby() || level == null) {
             return false;
         }
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
@@ -420,7 +421,7 @@ public final class FalseRealmManager {
                 poison == null ? 0 : poison.getPoisonTicks(),
                 poison != null && poison.fakePoison,
                 poison == null ? null : poison.poisoner,
-                GameUtils.isPlayerAliveAndSurvival(player),
+                PlayerParticipation.isActive(player),
                 player.gameMode.getGameModeForPlayer());
     }
 
@@ -544,7 +545,7 @@ public final class FalseRealmManager {
     }
 
     private static int currentReplayTimelineSize() {
-        GameReplayData data = SRE.REPLAY_MANAGER != null ? SRE.REPLAY_MANAGER.currentReplayData : null;
+        GameReplayData data = RoleRuntime.replay() != null ? RoleRuntime.replay().currentReplayData : null;
         if (data == null || data.getTimeline() == null) {
             return -1;
         }
@@ -618,7 +619,7 @@ public final class FalseRealmManager {
         }
         for (ServerPlayer player : level.players()) {
             UUID id = player.getUUID();
-            if (!cast.snapshots().containsKey(id) || !GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!cast.snapshots().containsKey(id) || !PlayerParticipation.isActive(player)) {
                 continue;
             }
             cast.lastAliveTicks().put(id, now);
@@ -675,7 +676,7 @@ public final class FalseRealmManager {
             if (!snap.alive()) {
                 continue;
             }
-            boolean aliveNow = GameUtils.isPlayerAliveAndSurvival(player);
+            boolean aliveNow = PlayerParticipation.isActive(player);
             if (aliveNow) {
                 playing.participants.add(id);
             } else if (!playing.participants.contains(id)) {
@@ -1009,10 +1010,10 @@ public final class FalseRealmManager {
     }
 
     private static void restoreReplayTimeline(int savedSize) {
-        if (savedSize < 0 || SRE.REPLAY_MANAGER == null || SRE.REPLAY_MANAGER.currentReplayData == null) {
+        if (savedSize < 0 || RoleRuntime.replay() == null || RoleRuntime.replay().currentReplayData == null) {
             return;
         }
-        List<GameReplayData.ReplayEvent> timeline = SRE.REPLAY_MANAGER.currentReplayData.getTimeline();
+        List<GameReplayData.ReplayEvent> timeline = RoleRuntime.replay().currentReplayData.getTimeline();
         if (timeline != null && timeline.size() > savedSize) {
             timeline.subList(savedSize, timeline.size()).clear();
         }
@@ -1094,7 +1095,7 @@ public final class FalseRealmManager {
         if (player.containerMenu != player.inventoryMenu) {
             player.closeContainer();
         }
-        if (snap.alive() && (!GameUtils.isPlayerAliveAndSurvival(player) || MatchRestStateApi.isResting(player))) {
+        if (snap.alive() && (!PlayerParticipation.isActive(player) || MatchRestStateApi.isResting(player))) {
             // GameUtils.revivePlayer 通过 Core 休息区 Mixin 清理 /rest 暂存并恢复生命身份；不重复记录回放复活
             GameUtils.revivePlayer(player, snap.pos().x, snap.pos().y, snap.pos().z);
         }

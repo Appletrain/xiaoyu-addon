@@ -1,6 +1,6 @@
 package net.xiaoyu.addon.event;
 
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -48,7 +48,7 @@ public final class ExternalDeaths {
 
     public static boolean routeJiuhu(ServerPlayer self, DamageSource source) {
         if (self.level() == null || self.level().isClientSide() || self.isSpectator()
-                || SRE.isLobby || ROUTING.contains(self.getUUID())) {
+                || RoleRuntime.inLobby() || ROUTING.contains(self.getUUID())) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(self.level());
@@ -75,7 +75,7 @@ public final class ExternalDeaths {
     }
 
     public static boolean routeTaiyuan(ServerPlayer self, DamageSource source) {
-        if (self.level() == null || SRE.isLobby || TaiyuanMechanics.isReallyDying(self)) {
+        if (self.level() == null || RoleRuntime.inLobby() || TaiyuanMechanics.isReallyDying(self)) {
             return false;
         }
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(self.level());

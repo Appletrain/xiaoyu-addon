@@ -1,11 +1,12 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -208,7 +209,7 @@ public final class WanyeBloodMechanic {
                 || (body.getComponent() != null && body.getComponent().isFakeBody)) {
             return false;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(caster) || MatchRestStateApi.isResting(caster)) {
+        if (!PlayerParticipation.isActive(caster) || MatchRestStateApi.isResting(caster)) {
             XiaoyuAddon.LOGGER.info("[xiaoyu] 万业真血拒绝：施放者已阵亡 caster={} 状态={}",
                     caster.getGameProfile().getName(), caster.gameMode.getGameModeForPlayer());
             return false;
@@ -321,7 +322,7 @@ public final class WanyeBloodMechanic {
         boolean revived = BloodRules.settle(BLOOD_COST, delta -> casterShop.award(delta, LedgerCategory.MODIFIER_EFFECT),
                 () -> GameUtils.revivePlayer(dead, body.getX(), body.getY(), body.getZ()),
                 () -> dead.level() == caster.level() && !MatchRestStateApi.isResting(dead)
-                        && GameUtils.isPlayerAliveAndSurvival(dead),
+                        && PlayerParticipation.isActive(dead),
                 failure -> XiaoyuAddon.LOGGER.error("[荒] 官方复活回调异常，核对目标状态 {}", dead.getUUID(), failure));
         if (!revived) {
             casterShop.sync();
@@ -360,8 +361,8 @@ public final class WanyeBloodMechanic {
         // （isInnocent → 平民栏、canUseKiller → 杀手栏、其余 → 中立栏）。
         // 这里把他在回放里的 id 换成 xiaoyu:huang_thrall（一个「非好人、非杀手」的中立职业，名字叫倒戈者），
         // 回放就会把他排进中立栏 —— 2026-11-01 用户要求（「阵营栏变成中立」）。
-        if (SRE.REPLAY_MANAGER != null && SRE.REPLAY_MANAGER.currentReplayData != null) {
-            java.util.Map<UUID, String> replayRoles = SRE.REPLAY_MANAGER.currentReplayData.getPlayerRoles();
+        if (RoleRuntime.replay() != null && RoleRuntime.replay().currentReplayData != null) {
+            java.util.Map<UUID, String> replayRoles = RoleRuntime.replay().currentReplayData.getPlayerRoles();
             if (replayRoles != null) {
                 replayRoles.put(dead.getUUID(), HuangRoles.THRALL_ID.toString());
             }

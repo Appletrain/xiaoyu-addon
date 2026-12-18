@@ -3,7 +3,7 @@ package net.xiaoyu.addon.client;
 import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess;
 import io.wifi.starrailexpress.api.data.RoleData;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -107,8 +107,8 @@ public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.a
             return;
         }
         // 查验也能看见职业，只有服务端的队友标记能确认同伙关系。
-        if (SREClient.gameComponent != null
-                && SREClient.gameComponent.isVisibleTeammate(info.getProfile().getId())) {
+        if (RoleClient.game() != null
+                && RoleClient.game().isVisibleTeammate(info.getProfile().getId())) {
             setDisplayText(Component.translatable("hud.general.killer_friend")
                     .withStyle(ChatFormatting.GOLD));
             return;

@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.action;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.api.RoleSkill;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -51,7 +52,7 @@ public final class YaqiSkills {
         return RoleSkill.skill(MIST_ID, "skill.xiaoyu.yaoji.mist", ctx -> {
             ServerPlayer player = ctx.player();
             if (player == null
-                    || !io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)
+                    || !PlayerParticipation.isActive(player)
                     || com.habitrain.core.api.MatchRestStateApi.isResting(player)) {
                 return false;
             }

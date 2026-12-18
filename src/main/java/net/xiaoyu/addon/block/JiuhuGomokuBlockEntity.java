@@ -5,7 +5,7 @@ import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 import com.habitrain.core.api.MatchRestStateApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -128,7 +128,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
                     .withStyle(ChatFormatting.GRAY), true);
             return InteractionResult.SUCCESS;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(sp) || MatchRestStateApi.isResting(sp)) {
+        if (!PlayerParticipation.isActive(sp) || MatchRestStateApi.isResting(sp)) {
             return InteractionResult.FAIL;
         }
         int want = isFox ? 1 : 2;
@@ -308,7 +308,7 @@ public class JiuhuGomokuBlockEntity extends BlockEntity {
         }
         if (fox == null || master == null
                 || fox.level() != serverLevel || master.level() != serverLevel
-                || !GameUtils.isPlayerAliveAndSurvival(fox) || !GameUtils.isPlayerAliveAndSurvival(master)
+                || !PlayerParticipation.isActive(fox) || !PlayerParticipation.isActive(master)
                 || MatchRestStateApi.isResting(fox) || MatchRestStateApi.isResting(master)
                 || !JiuhuRoles.isJiuhu(game, fox)) {
             return false;
