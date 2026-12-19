@@ -74,9 +74,9 @@ public class XiaoyuAddon implements ModInitializer {
         io.wifi.starrailexpress.rules.DropRules.canDropItem.add("xiaoyu:jiuhu_cake");
 
         // 4) 构建新角色（职业）的技能定义。
-        //    接入 habitrain_core 角色扩展 API v2 后，角色**不再**在这里直接注册：
-        //    改由 HabitrainRoleProvider（fabric 入口点 habitrain:role_extensions）在 Core 初始化时
-        //    通过 registrar.add(RoleDefinition) 托管注册。而 RoleDefinition 的 skills(...) 声明
+        //    接入 habitrain_core 角色扩展 API v3 后，角色**不再**在这里直接注册：
+        //    改由 HabitrainRoleProvider（fabric 入口点 sre:role_bootstrap）在 Core 初始化时
+        //    通过 registrar.bind(RoleDefinition) 托管注册。而 RoleDefinition 的 skills(...) 声明
         //    需要已经构建好的 RoleSkill.Definition，所以技能定义必须在这一步先备好。
         AddonSkills.register();
 

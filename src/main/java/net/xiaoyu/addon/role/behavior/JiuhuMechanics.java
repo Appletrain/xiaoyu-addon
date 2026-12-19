@@ -4,10 +4,10 @@ import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import com.habitrain.core.api.MatchRestStateApi;
-import com.habitrain.core.api.role.v2.RoleChangeApi;
-import com.habitrain.core.api.role.v2.RoleChangeCause;
-import com.habitrain.core.api.role.v2.RoleChangeResult;
-import com.habitrain.core.api.role.v2.RoleKey;
+import com.habitrain.core.api.role.v3.RoleChangeApi;
+import com.habitrain.core.api.role.v3.RoleChangeCause;
+import com.habitrain.core.api.role.v3.RoleChangeResult;
+import com.habitrain.core.api.role.v3.RoleKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;

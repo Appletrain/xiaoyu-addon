@@ -1,17 +1,16 @@
 package net.xiaoyu.addon.role.catalog;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.definition.RoleVisibilityProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.definition.RoleVisibilityProfile;
 import io.wifi.starrailexpress.api.EggRole;
 import io.wifi.starrailexpress.api.SRERole;
 import net.xiaoyu.addon.XiaoyuAddon;
-import org.agmas.harpymodloader.Harpymodloader;
 
 import net.xiaoyu.addon.role.action.HuangThrallSkills;
 import net.xiaoyu.addon.role.behavior.InheritedSkills;
@@ -24,7 +23,7 @@ import net.xiaoyu.addon.role.state.HuangThrallRoleData;
  * <h2>生成</h2>
  * 官方彩蛋角色（{@link EggRole}），参数与阿蒙完全一致：每局 max 1 / 需 10 人 / 概率 2500。
  * 净概率 ≈ 彩蛋门 15% × 25% ≈ 3.75%（12 人以上）。
- * 刷出荒时**必定**通过 {@code Harpymodloader.addOccupationRole(HUANG, GAOXIAODI)}
+ * 刷出荒时通过 {@code HUANG.addOccupationRoleOnce(GAOXIAODI)}
  * 带出一个高小弟（见 {@link #bindCompanion()}）。
  *
  * <h2>玩法</h2>
@@ -82,9 +81,9 @@ public final class HuangRoles {
     }
 
     /** 由 {@link AddonRoles#registerViaHabitrain} 调用（纯声明阶段：只暂存荒与倒戈者定义）。 */
-    public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole staged = registrar.add(definition());
-        SRERole stagedThrall = registrar.add(thrallDefinition());
+    public static SRERole register(RoleBindings registrar) {
+        SRERole staged = registrar.bind(definition());
+        SRERole stagedThrall = registrar.bind(thrallDefinition());
         XiaoyuAddon.LOGGER.info("[xiaoyu] 荒与倒戈者声明已提交（待 Core 事务提交）: {} + {}",
                 staged == null ? HUANG_ID : staged.identifier(),
                 stagedThrall == null ? THRALL_ID : stagedThrall.identifier());
@@ -129,7 +128,7 @@ public final class HuangRoles {
                         .build())
                 // 继承之力：万业真血拉起他时按原职业「解锁」一项技能（门禁在 InheritedSkills）
                 .skills(HuangThrallSkills.skillSpecs()
-                        .toArray(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0]))
+                        .toArray(new com.habitrain.core.api.role.v3.skill.RoleSkillSpec[0]))
                 .maxSprintTime(Integer.MAX_VALUE)
                 .canSeeTime(true)
                 .roleFactory(HuangRoles::buildThrall)
@@ -139,9 +138,7 @@ public final class HuangRoles {
     /**
      * 挂上「荒 → 高小弟」的绑定生成关系。
      *
-     * <p>官方写法：{@code Harpymodloader.addOccupationRole(main, companion)} →
-     * {@code mainRole.addOccupationRoleOnce(companion)}（医生→毒师同款，InitModRolesMax.java:264）。
-     * 分配时 {@code expandWithCompanionRoles} 会挑一个同阵营的既有角色踢掉、换成同伴，
+     * <p>分配时 {@code expandWithCompanionRoles} 会挑一个同阵营的既有角色踢掉、换成同伴，
      * 因此**总人数不变**；腾不出位置时该局只出荒（官方同样的降级行为）。
      *
      * <p>⚠️ 必须两个角色都注册完才能调；重复调用被 {@link SRERole#addOccupationRoleOnce} 自身去重。
@@ -150,7 +147,7 @@ public final class HuangRoles {
         if (companionBound || HUANG == null || GaoxiaodiRoles.GAOXIAODI == null) {
             return;
         }
-        Harpymodloader.addOccupationRole(HUANG, GaoxiaodiRoles.GAOXIAODI);
+        HUANG.addOccupationRoleOnce(GaoxiaodiRoles.GAOXIAODI);
         companionBound = true;
         XiaoyuAddon.LOGGER.info("[xiaoyu] 绑定生成已注册: 荒 {} -> 高小弟 {}",
                 HUANG.identifier(), GaoxiaodiRoles.GAOXIAODI.identifier());
@@ -187,7 +184,7 @@ public final class HuangRoles {
                         .build())
                 .maxSprintTime(Integer.MAX_VALUE)      // 杀手：无体力条
                 .canSeeTime(true)
-                .skills(WanyeBloodMechanic.skillSpecs().toArray(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0]))
+                .skills(WanyeBloodMechanic.skillSpecs().toArray(new com.habitrain.core.api.role.v3.skill.RoleSkillSpec[0]))
                 .roleFactory(HuangRoles::buildRole)
                 .build();
     }

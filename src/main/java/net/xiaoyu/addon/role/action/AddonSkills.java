@@ -1,6 +1,6 @@
 package net.xiaoyu.addon.role.action;
 
-import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
+import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.cca.SRETrainWorldComponent;
@@ -162,8 +162,8 @@ public final class AddonSkills {
     /**
      * 构建所有角色的技能定义（幂等）。
      *
-     * <p>⚠️ 这里**不再**调用 {@code RoleSkill.register(...)}。接入 habitrain v2 后，
-     * 技能必须作为 {@link com.habitrain.core.api.role.v2.definition.RoleDefinition} 的声明交给
+     * <p>⚠️ 这里**不再**调用 {@code RoleSkill.register(...)}。接入 habitrain v3 后，
+     * 技能必须作为 {@link com.habitrain.core.api.role.v3.definition.RoleDefinition} 的声明交给
      * Core，由 {@code RoleExtensionRegistry.registerDeclaredSkills()} 统一注册
      * （一手核对 Core 字节码：它最后调用的仍是
      * {@code RoleSkill.register(ResourceLocation, Definition...)},而那在 SRE 里是
@@ -188,7 +188,7 @@ public final class AddonSkills {
         changhongGuanriDefinition = buildChanghongGuanri();
         yaqiMistDefinition = YaqiSkills.buildMist();
 
-        XiaoyuAddon.LOGGER.info("[xiaoyu] 技能定义已构建（由 habitrain v2 声明注册）: "
+        XiaoyuAddon.LOGGER.info("[xiaoyu] 技能定义已构建（由 habitrain v3 声明注册）: "
                         + "长虹仙 2 个（{} / {}）+ 妖姬 1 个（{}）",
                 MOON_SUN_WHEEL_ID, CHANGHONG_GUANRI_ID, YaqiSkills.MIST_ID);
     }

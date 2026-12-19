@@ -22,11 +22,11 @@
 | 关键词 | 是什么 | 路径 | 可写 |
 |---|---|---|---|
 | **官方 / 上游 / 本体 / dlc** | StarRailExpress **5.0.0**（Fabric 1.21.1，Mojang mappings，含 `starrailexpress`/`noellesroles`/`stupid_express`/`harpymodloader`/`net.exmo`） | `E:\yuanma\StarRailExpress-master\`（本机参考，仓库外） | ❌ **只读**，`src\**\*.java` 一个字节都不能动 |
-| **core / 核心 / api** | `habitrain_core` **2.1.2**（API 2.3 / role_api 2.0），角色扩展 API v2 的宿主（编译可用 2.1.0；2.0.39 / 2.0.26 仅留作回滚） | `libs\habitrain_core-2.1.2.jar`、旧版 `_core39\`、`_hbcore\`、`_corejar\` | ❌ 只有 jar，无源码 |
+| **core / 核心 / api** | `habitrain_core` **2.2.0**（API 2.5 / 角色 API 3.0） | 工作区 Maven `:api` | 只读 |
 | **抽奖 / lottery / 补齐** | `habitrain_lottery` **1.1.58**（皮肤/邮件/资产/角色卡/每日任务，MIT） | `E:\yuanma\habitrain_lottery-1.1.58.jar` | ❌ 只有 jar |
 | **小鱼 / xiaoyu / 本工程** | **Xiaoyu Addon**（`id=xiaoyu`，**1.1.0**，`depends: starrailexpress >=5.0.0 + habitrain_core >=2.1.0 + wathe + cloth-config + geckolib`） | 本仓库根 | ✅ 唯一可改的工程 |
-| **接口文档 / SKILL** | 角色扩展 API v2 官方接入文档 + `SKILL.md` + 12 篇 references | `E:\yuanma\哈比列车角色接口v2接入包-2.0.25\...\using-habitrain-role-extension-api\` | ❌ 只读 |
-| **字节码事实** | 2.0.25 的 v2 API 字节码核对结论 | `habitrain-v2-api-facts.md` | 只读 |
+| **角色接入文档** | SRE V3 入口与行为绑定 | `../habitrain-core/docs/role-registry-v3.md` | 只读 |
+| **历史核查** | 旧版本字节码记录，仅供追溯 | `habitrain-v2-api-facts.md` | 只读 |
 | **本工程现状** | 全量实现说明、踩坑、太渊设计 | `README.md`（1806 行）、`docs\taiyuan-shangqing-design.md` | 只读，可追加 |
 
 已注册角色（path 全局唯一，**不可复用**）：`xiaoyu:changhong_xian`（长虹仙，警长阵营）、`xiaoyu:yaoji`（妖姬，杀手）、`xiaoyu:youhun`（游魂，太渊中间形态，不随机生成）、`xiaoyu:taiyuan_shangqing`（太渊上卿，杀手）。
@@ -115,33 +115,21 @@ cd 'E:\yuanma\appletrain-workspace\mods\xiaoyu'
 
 ---
 
-## 5. 做角色：唯一正确路径（v2 托管注册）
+## 5. 做角色（V3）
 
-### 5.1 先读文档，别猜
+### 5.1 接入文档
 
-| 任务 | 先读 |
-|---|---|
-| 新角色 / 初次接入 | `SKILL.md` §1–§5 + `references\01-setup-and-registration.md`、`02-definitions-and-patches.md` |
-| 死亡、被动、胜利、tick | `references\03-hooks-and-win.md` |
-| 状态 / 同步 / HUD 数值 | `references\04-state.md`（+`06-client.md`） |
-| 按键、选人、网络技能 | `references\05-actions.md`、`06-client.md` |
-| 从零做完整角色 | `references\10-complete-example.md` |
-| 查包名/签名 | `references\11-api-index.md` |
+阅读 `../habitrain-core/docs/role-registry-v3.md`、`../habitrain-core/docs/role-behavior-v3.md` 和 `../habitrain-core/src/roleExample`。类型从 `com.habitrain.core.api.role.v3` 及其子包导入。
 
-### 5.2 链路（已迁移，不要回头）
+### 5.2 链路
 
-```
-fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvider
-   → RoleExtensionEntrypoint.register(RoleExtensionRegistrar)
-   → registrar.add(RoleDefinition)            ← 只能用回调参数里的 registrar
-   → Core 内部替我们调 TMMRoles.registerRole()
-```
+`fabric.mod.json` 中的 `sre:role_bootstrap` 发现 `role.catalog.HabitrainRoleProvider`。通过 `RoleBehaviorBootstrap.register(RoleBindings)` 中的 `registrar.bind(definition)` 绑定行为。在 `data/xiaoyu/sre_roles` 和 `assets/xiaoyu/sre_roles` 添加配套 JSON。
 
-- **禁止**再写 `TMMRoles.registerRole(...)`、禁止自己碰 `RoleExtensionApi.instance().registrar()`。
+- 只使用回调参数注册。禁止直接写入角色表。
 - provider 必须有 **public 无参构造器**；constructor/静态块里不许调运行时客户端 API。
-- 注册批次是**事务**：抛异常会整批回滚且不一定留 INVALID 行 → provider 里**不要 catch**，让问题暴露。
+- 注册批次是**事务**：回调抛异常会整批回滚并留下 INVALID 诊断 → provider 里**不要 catch**，让问题暴露。
 - 注册期**只做声明**，不执行玩法副作用（不注册进 tick/SERVER_STARTED/按键）。
-- `requiresClient()`：用了 Core 受管 HUD/Screen/Skin 才 `true`，且必须同时提供 `habitrain:role_client_extensions`；否则双方一致性校验失败。本工程角色目前都是 `false`，客户端表现自己写。
+- `requiresClient()`：用了 Core 受管 HUD/Screen/Skin 才 `true`，且必须同时提供 `sre:role_client_bootstrap`；否则双方一致性校验失败。本工程角色目前都是 `false`，客户端表现自己写。
 - **必须用 `roleFactory`**：`RoleDefinition` 覆盖不了 `setCanKillWithBowAndCrossbow`/`setServerGameTickEvent`/`setRoleData`/`getShopEntries()`/`getDefaultItems()` 等。工厂返回完整配置的 `NormalRole`，且**声明字段与工厂值必须一致**（Core 会再叠一层）。
 
 ### 5.3 新增角色 checklist（照抄现有角色改，别从零编）
@@ -167,7 +155,7 @@ fabric.mod.json: entrypoint "habitrain:role_extensions" → HabitrainRoleProvide
 9. **客户端**：只在 `XiaoyuAddonClient` 注册 HUD/渲染/按键；资源放 `assets\xiaoyu\`。
 10. **验证**：`build --no-daemon` 全绿（校验器含「源码里所有翻译键必须中英都存在」「新增物品不得占用 `assets/minecraft/**`」等断言），再实机。
 
-> README §2/§4 是**迁移前**的老写法（`TMMRoles.registerRole` / `RoleSkill.register`）。以 `AddonRoles.java` + `AddonSkills.java` 的现状为准。
+> 新角色参照 README §2 和 §4，以及 `role/catalog/AddonRoles.java` 与 `role/action/AddonSkills.java`。
 
 ---
 

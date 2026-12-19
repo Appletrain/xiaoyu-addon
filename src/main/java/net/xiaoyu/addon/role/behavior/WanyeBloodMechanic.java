@@ -3,7 +3,7 @@ package net.xiaoyu.addon.role.behavior;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
-import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
+import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.role.RoleRuntime;

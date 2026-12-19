@@ -1,0 +1,26 @@
+{
+  "faction": "starrailexpress:vigilante",
+  "spawn": {
+    "min_players": 10,
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:false_realm",
+      "cooldown_ticks": 1200,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "xiaoyu:wanfa_talisman",
+          "cost": 150
+        }
+      ]
+    }
+  }
+}

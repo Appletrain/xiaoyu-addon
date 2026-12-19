@@ -1,0 +1,21 @@
+{
+  "faction": "starrailexpress:killer",
+  "spawn": {
+    "min_players": 10,
+    "max_count": 2
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:thrall_inherit",
+      "cooldown_ticks": 1800,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": []
+    }
+  }
+}

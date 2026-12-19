@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#4A2C6D"
+  },
+  "localization": {
+    "name_key": "role.xiaoyu.taiyuan_shangqing.name",
+    "intro_key": "role.xiaoyu.taiyuan_shangqing.intro",
+    "announcement_key": "announcement.sre.role.xiaoyu.taiyuan_shangqing"
+  }
+}

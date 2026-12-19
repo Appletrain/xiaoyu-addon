@@ -1,8 +1,8 @@
 package net.xiaoyu.addon.client;
 
-import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.AvatarBadgeRenderer;
-import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.PlayerAvatarGridSpec;
-import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.Registry;
+import com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec.AvatarBadgeRenderer;
+import com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec.PlayerAvatarGridSpec;
+import com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec.Registry;
 import io.wifi.starrailexpress.api.TargetSelectionFilter;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;

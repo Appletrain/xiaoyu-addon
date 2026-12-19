@@ -1,0 +1,28 @@
+{
+  "faction": "starrailexpress:civilian",
+  "spawn": {
+    "min_players": 8,
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:jiuhu_gomoku",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": true
+    },
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:jiuhu_voice",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": []
+    }
+  }
+}

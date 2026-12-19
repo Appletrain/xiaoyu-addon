@@ -17,7 +17,7 @@
     "client": [
       "net.xiaoyu.addon.client.XiaoyuAddonClient"
     ],
-    "habitrain:role_extensions": [
+    "sre:role_bootstrap": [
       "net.xiaoyu.addon.role.catalog.HabitrainRoleProvider"
     ],
     "preLaunch": [

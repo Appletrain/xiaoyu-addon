@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#63E0FF"
+  },
+  "localization": {
+    "name_key": "role.xiaoyu.changhong_xian.name",
+    "intro_key": "role.xiaoyu.changhong_xian.intro",
+    "announcement_key": "announcement.sre.role.xiaoyu.changhong_xian"
+  }
+}

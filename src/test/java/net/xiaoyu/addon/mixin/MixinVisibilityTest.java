@@ -13,7 +13,7 @@ class MixinVisibilityTest {
             assertNotNull(input);
             var json = JsonParser.parseReader(new InputStreamReader(input, StandardCharsets.UTF_8)).getAsJsonObject();
             assertFalse(json.has("mixins"));
-            assertTrue(json.getAsJsonObject("entrypoints").has("habitrain:role_extensions"));
+            assertTrue(json.getAsJsonObject("entrypoints").has("sre:role_bootstrap"));
         }
     }
 }

@@ -222,7 +222,7 @@ public final class YaqiEvents {
             return;
         }
         if (io.wifi.starrailexpress.api.TargetSelectionFilter.isServerTargetBlocked(sender, targetId)
-                || com.habitrain.core.api.role.v2.SkillTargetGuardApi.isServerTargetBlocked(sender, targetId)) {
+                || com.habitrain.core.api.role.v3.SkillTargetGuardApi.isServerTargetBlocked(sender, targetId)) {
             return;
         }
         YaqiRoleData data = YaqiRoles.data(sender);

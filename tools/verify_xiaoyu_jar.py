@@ -280,14 +280,15 @@ def main() -> int:
     v.check("I07: jiuhu voice command does not unlock progression",
             "setVoiceUnlocked(true)" not in xiaoyu_main)
 
-    addon_roles = code("src/main/java/net/xiaoyu/addon/role/AddonRoles.java")
-    m_reg = re.search(r"registerViaHabitrain\(RoleExtensionRegistrar registrar\)\s*\{(.*?)\n\s*\}",
+    addon_roles = code("src/main/java/net/xiaoyu/addon/role/catalog/AddonRoles.java")
+    m_reg = re.search(r"registerViaHabitrain\(RoleBindings registrar\)\s*\{(.*?)\n    \}",
                       addon_roles, re.S)
     reg_body = m_reg.group(1) if m_reg else ""
     v.check("I08/N01: registerViaHabitrain is purely declarative (no static bind/companion/config)",
-            bool(reg_body)
+            "registrar.bind(definition())" in reg_body
             and "CHANGHONG_XIAN =" not in reg_body
             and "bindCompanion" not in reg_body
+            and "addOccupationRoleOnce" not in reg_body
             and "ensureEntry" not in reg_body
             and "bindCommittedRolesIfReady" in addon_roles
             and "verifyCommittedOrLogError" in addon_roles)

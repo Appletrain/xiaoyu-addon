@@ -1,16 +1,16 @@
 package net.xiaoyu.addon.role.catalog;
 
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleEconomyProfile;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.definition.RoleVisibilityProfile;
-import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleEconomyProfile;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.definition.RoleVisibilityProfile;
+import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.NormalRole;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -46,8 +46,8 @@ import net.xiaoyu.addon.role.state.YaqiRoleData;
  * </ul>
  *
  * <h2>注册路径</h2>
- * 与长虹仙一致：由 {@link HabitrainRoleProvider} 在 habitrain v2 的
- * {@code register(registrar)} 回调里，通过 {@code registrar.add(RoleDefinition)} 托管注册。
+ * 与长虹仙一致：由 {@link HabitrainRoleProvider} 在 habitrain v3 的
+ * {@code register(registrar)} 回调里，通过 {@code registrar.bind(RoleDefinition)} 托管注册。
  * 技能在 {@link #definition()} 里经 {@code RoleDefinition.skills(...)} **一次性全量声明**。
  *
  * <p>⚠️ 与长虹仙的关键差异：妖姬是**杀手**（{@code isInnocent=false, canUseKiller=true}），
@@ -102,7 +102,7 @@ public final class YaqiRoles {
      */
     public static final int SPAWN_CHANCE_PER_TEN_THOUSAND = -1;
 
-    /** 角色实例（技能注册 / 事件判定依赖它）。由 registrar.add(...) 的返回值写入。 */
+    /** 角色实例（技能注册 / 事件判定依赖它）。由 registrar.bind(...) 的返回值写入。 */
     public static SRERole YAQI;
 
     private YaqiRoles() {
@@ -118,8 +118,8 @@ public final class YaqiRoles {
      *
      * @return 事务暂存的 {@link SRERole}
      */
-    public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole staged = registrar.add(definition());
+    public static SRERole register(RoleBindings registrar) {
+        SRERole staged = registrar.bind(definition());
         XiaoyuAddon.LOGGER.info("[xiaoyu] 妖姬声明已提交（待 Core 事务提交）: {}（商店含妖姬领域 {}）",
                 staged == null ? YAQI_ID : staged.identifier(), YaqiShop.DOMAIN_PRICE);
         return staged;
@@ -233,7 +233,7 @@ public final class YaqiRoles {
                 .setCanSeeCoin(true)                       // 与杀手一致：看得见金币
                 // ---- 源 Mod 杀手的「内定能力」（2026-10-20 对齐） ----
                 // ① 能看回合计时器：TMMRoles.KILLER 等杀手构造时都传 canSeeTime=true。
-                //    ⚠️ 必须在这里显式设置：v2 的 playerFactory 路径**不会**应用 canSeeTime。
+                //    ⚠️ 必须在这里显式设置：v3 的 playerFactory 路径**不会**应用 canSeeTime。
                 .setCanSeeTime(true)
                 // ② instinct 夜视：按住 instinct 时获得夜视（IsNightVisionMixin:79），
                 //    用来覆盖「关灯 / 黑暗里看不见」。源 Mod 有 36 个职业这么配。

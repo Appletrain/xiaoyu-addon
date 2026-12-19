@@ -411,14 +411,14 @@ Check "version = 1.0.0" ($fmj -match '"version"\s*:\s*"1\.0\.0"')
 Check "minecraft = 1.21.1 expanded" ($fmj -match '"minecraft"\s*:\s*"1\.21\.1"')
 Check "loader gate matches habitrain_core (>=0.18.2)" ($fmj -match '"fabricloader"\s*:\s*">=0\.18\.2"')
 Check "depends starrailexpress" ($fmj -match '"starrailexpress"\s*:\s*"~4\.3\.0"')
-Check "depends habitrain_core (role extension API v2 host, >=2.0.39)" ($fmj -match '"habitrain_core"\s*:\s*">=2\.0\.39"')
+Check "depends habitrain_core (role API v3 host, >=2.2.0)" ($fmj -match '"habitrain_core"\s*:\s*">=2\.2\.0"')
 Check "no unresolved template" (-not ($fmj -match '\$\{'))
 Check "main entrypoint wired" ($fmj -match 'net\.xiaoyu\.addon\.XiaoyuAddon')
 Check "client entrypoint wired" ($fmj -match 'net\.xiaoyu\.addon\.client\.XiaoyuAddonClient')
-# Managed registration: the role is declared through habitrain_core's role-extension entrypoint,
+# Managed registration: the role is declared through SRE's V3 entrypoint,
 # NOT through a direct TMMRoles.registerRole() call in the mod initializer.
-Check "habitrain:role_extensions entrypoint wired" `
-    ($fmj -match '"habitrain:role_extensions"\s*:\s*\[\s*"net\.xiaoyu\.addon\.role\.HabitrainRoleProvider"')
+Check "sre:role_bootstrap entrypoint wired" `
+    ($fmj -match '"sre:role_bootstrap"\s*:\s*\[\s*"net\.xiaoyu\.addon\.role\.catalog\.HabitrainRoleProvider"')
 
 $zh = $zip.GetEntry('assets/xiaoyu/lang/zh_cn.json'); $r2 = New-Object IO.StreamReader($zh.Open()); $zhText = $r2.ReadToEnd(); $r2.Close()
 $en = $zip.GetEntry('assets/xiaoyu/lang/en_us.json'); $r3 = New-Object IO.StreamReader($en.Open()); $enText = $r3.ReadToEnd(); $r3.Close()
@@ -725,17 +725,17 @@ $main = & $javap -p -c -cp $extract 'net.xiaoyu.addon.XiaoyuAddon' 2>&1 | Out-St
 Check "main: registers items" ($main -match 'AddonItems')
 Check "main: builds role skill definitions" ($main -match 'AddonSkills')
 Check "main: registers events" ($main -match 'AddonEvents')
-# The role itself is declared by the habitrain provider, which Core calls after this initializer.
+# The role itself is declared by the V3 provider during SRE discovery.
 # Guard against someone re-adding a direct TMMRoles.registerRole() call here.
 Check "main: no direct TMMRoles.registerRole call" (-not ($main -match 'registerRole'))
 
-$provider = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.HabitrainRoleProvider' 2>&1 | Out-String
-Check "provider: implements RoleExtensionEntrypoint" ($provider -match 'RoleExtensionEntrypoint')
+$provider = & $javap -p -c -cp $extract 'net.xiaoyu.addon.role.catalog.HabitrainRoleProvider' 2>&1 | Out-String
+Check "provider: implements RoleBehaviorBootstrap" ($provider -match 'RoleBehaviorBootstrap')
 Check "provider: delegates to AddonRoles.registerViaHabitrain" ($provider -match 'registerViaHabitrain')
 Check "provider: requiresClient() returns false (no managed client declarations)" ($provider -match 'requiresClient')
 
 # ---- Yaoji source-level switches that bytecode alone cannot prove ----
-$yaqiRolesPath = Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YaqiRoles.java'
+$yaqiRolesPath = Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\YaqiRoles.java'
 if (Test-Path -LiteralPath $yaqiRolesPath) {
   $yaqiRolesCode = Get-JavaCodeOnly (Read-Utf8 $yaqiRolesPath)
   # -1 means "no probability gate": SRERole.getRoundMaxCount() only rolls when chance >= 0,
@@ -841,7 +841,7 @@ $tyEvtSrc = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\ev
 $tyEvtCode = Get-JavaCodeOnly $tyEvtSrc
 
 Check "taiyuan: registered from AddonRoles" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')) -match 'TaiyuanRoles\.register\(registrar\)')
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')) -match 'TaiyuanRoles\.register\(registrar\)')
 Check "taiyuan: killer faction (isInnocent=false, canUseKiller=true)" `
     ($tyRolesCode -match 'new NormalRole\(\s*TAIYUAN_ID,\s*ROLE_COLOR,\s*false,\s*true,')
 Check "taiyuan: no stamina bar (Integer.MAX_VALUE)" `
@@ -942,7 +942,7 @@ Check "taiyuan: dead host leads to otherworld (detachToRealm on host death)" `
 $youhunRoles = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunRoles.java')
 $youhunMech = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\YouhunMechanics.java')
 Check "youhun: role registered through the habitrain registrar" `
-    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')) `
+    ((Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')) `
         -match 'YouhunRoles\.register\(registrar\)')
 Check "youhun: never random-spawns (official flags)" `
     (($youhunRoles -match 'setHiddenForRoleRotation\(true\)') -and `
@@ -1576,7 +1576,7 @@ Check "item: bow durability 382 (sipush 382)" ($items -match 'sipush\s+382')
 
 # ---------- 3. source-level assertions (values the bytecode cannot prove) ----------
 if ($env:V_ADDON) {
-  $rolesTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')
+  $rolesTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')
   $itemsTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\item\AddonItems.java')
   Check "src: gun pickup explicitly DISABLED" ($rolesTxt -match '\.setCanPickUpRevolver\(false\)')
   Check "src: no leftover gun-pickup enable" (-not ($rolesTxt -match '\.setCanPickUpRevolver\(true\)'))
@@ -1612,7 +1612,7 @@ if ($env:V_ADDON) {
   # ghost_eye uses setDefaultEnableNeededPlayerCount(8); changhong_xian mirrors it (2026-10-17).
   Check "src: need-player gate = 8 (mirrors ghost_eye)" `
       ($rolesCode -match 'NEED_PLAYER_COUNT\s*=\s*8')
-  Check "src: need-player gate wired into both the v2 spawn profile and the SRE role" `
+  Check "src: need-player gate wired into both the v3 spawn profile and the SRE role" `
       (($rolesCode -match '\.needPlayerCount\(NEED_PLAYER_COUNT\)') -and `
        ($rolesCode -match '\.setDefaultEnableNeededPlayerCount\(NEED_PLAYER_COUNT\)'))
   Check "src: default chance wired through the same constant" `
@@ -2069,20 +2069,16 @@ Check "src: no leftover isEggEnabled / setRoleMaximum meddling" `
       (($baseModelJson.display.thirdperson_lefthand.rotation[0] -eq -81) -and ($baseModelJson.display.thirdperson_lefthand.rotation[1] -eq 80) -and ($baseModelJson.display.thirdperson_lefthand.rotation[2] -eq -93) -and ($baseModelJson.display.thirdperson_lefthand.scale[0] -eq 1.4))
   Check "src: client default pose = 4 (held view flipped back)" ($orientTxt -match 'int DEFAULT = 4')
 
-  # Managed registration (habitrain_core role extension API v2).
-  # The role is declared via RoleDefinition + registrar.add(...), which Core turns into
-  # TMMRoles.registerRole(...) itself. A leftover direct call would make add() throw
-  # "Role id already exists in TMMRoles: xiaoyu:changhong_xian".
-  #
+  # SRE owns the catalog. The V3 provider binds behavior during discovery.
   # NOTE: search ACTIONABLE code only. These files legitimately *document* the old calls in
   # comments/Javadoc (that is the whole point of the migration notes), and an earlier version of
   # this file fell into exactly that trap. Strip line comments, block comments and Javadoc first.
-  $rolesJavaTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\AddonRoles.java')
+  $rolesJavaTxt = Read-Utf8 (Join-Path $env:V_ADDON 'src\main\java\net\xiaoyu\addon\role\catalog\AddonRoles.java')
   $rolesCode = Get-JavaCodeOnly $rolesJavaTxt
   $skillsCode = Get-JavaCodeOnly $skillsTxt
 
-  Check "src: role registered via habitrain registrar.add (not direct TMMRoles)" `
-      (($rolesCode -match 'registrar\.add\(') -and (-not ($rolesCode -match 'TMMRoles\.registerRole\(')))
+  Check "src: role registered via habitrain V3 registrar.bind" `
+      (($rolesCode -match 'registrar\.bind\(') -and (-not ($rolesCode -match 'TMMRoles\.registerRole\(')))
   Check "src: RoleDefinition carries a roleFactory (keeps NormalRole + setRoleData working)" `
       ($rolesJavaTxt -match '\.roleFactory\(')
   # Core never calls setRoleData(); SRE resolves RoleData from the role object, so the
@@ -2091,7 +2087,7 @@ Check "src: no leftover isEggEnabled / setRoleMaximum meddling" `
       ($rolesCode -match '\.setRoleData\(ChanghongXianRoleData::new\)')
 
   # RoleSkill.register(role, ...) does UNIFIED_SKILLS.put(role, list) -> it REPLACES the list.
-  # Under habitrain v2 the skills are declared on the RoleDefinition instead, and Core's
+  # Under habitrain v3 the skills are declared on the RoleDefinition instead, and Core's
   # registerSkills() ends in that same replace-semantics call. Declaring them in two batches
   # (or keeping a direct call) silently drops the first one / gets clobbered at freeze().
   $roleCalls = @([regex]::Matches($skillsCode, 'RoleSkill\.register\(')).Count

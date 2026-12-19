@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#E8A33D"
+  },
+  "localization": {
+    "name_key": "role.xiaoyu.jiuhu.name",
+    "intro_key": "role.xiaoyu.jiuhu.intro",
+    "announcement_key": "announcement.sre.role.xiaoyu.jiuhu"
+  }
+}

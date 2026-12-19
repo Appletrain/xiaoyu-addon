@@ -1,0 +1,37 @@
+{
+  "faction": "starrailexpress:vigilante",
+  "spawn": {
+    "min_players": 8,
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:moon_sun_wheel",
+      "cooldown_ticks": 1600,
+      "initial_charges": -1,
+      "show_on_hud": true
+    },
+    {
+      "slot": "secondary_shift_g",
+      "handler": "xiaoyu:changhong_guanri",
+      "cooldown_ticks": 4800,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "minecraft:tipped_arrow",
+          "cost": 75
+        },
+        {
+          "item": "xiaoyu:changhong_bow_plus",
+          "cost": 600
+        }
+      ]
+    }
+  }
+}

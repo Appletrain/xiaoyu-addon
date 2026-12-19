@@ -40,11 +40,11 @@ public final class TaiyuanSkills {
     private TaiyuanSkills() {
     }
 
-    public static java.util.List<com.habitrain.core.api.role.v2.skill.RoleSkillSpec> specs() {
+    public static java.util.List<com.habitrain.core.api.role.v3.skill.RoleSkillSpec> specs() {
         if (definition == null) {
             definition = build();
         }
-        return List.of(com.habitrain.core.api.role.v2.skill.RoleSkillSpec.of(definition));
+        return List.of(com.habitrain.core.api.role.v3.skill.RoleSkillSpec.of(definition));
     }
 
     private static RoleSkill.Definition definition;

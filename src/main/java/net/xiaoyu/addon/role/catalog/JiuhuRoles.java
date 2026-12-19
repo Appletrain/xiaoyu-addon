@@ -1,11 +1,11 @@
 package net.xiaoyu.addon.role.catalog;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.api.data.RoleData;
@@ -80,8 +80,8 @@ public final class JiuhuRoles {
     }
 
     /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
-    public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole staged = registrar.add(definition());
+    public static SRERole register(RoleBindings registrar) {
+        SRERole staged = registrar.bind(definition());
         XiaoyuAddon.LOGGER.info("[xiaoyu] 酒狐声明已提交（待 Core 事务提交）: {}",
                 staged == null ? JIUHU_ID : staged.identifier());
         return staged;
@@ -116,7 +116,7 @@ public final class JiuhuRoles {
                 // 技能必须**一次全量**传入（整体替换语义）。第一期还没有技能（五子棋在第二阶段），
                 // 但这一行必须留着：后续加技能时直接往数组里塞，不用改注册链。
                 .skills(JiuhuSkills.specs()
-                        .toArray(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0]))
+                        .toArray(new com.habitrain.core.api.role.v3.skill.RoleSkillSpec[0]))
                 .roleFactory(JiuhuRoles::buildRole)
                 .build();
     }

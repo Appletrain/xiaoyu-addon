@@ -1,12 +1,12 @@
 package net.xiaoyu.addon.role.catalog;
 
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
 import io.wifi.starrailexpress.api.EggRole;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -84,7 +84,7 @@ public final class GaoxiaodiRoles {
      * 触发回溯后的 450 秒存在 {@link GaoxiaodiRoleData#getCooldownUntil()} 里，
      * 由技能入口自己拦（Core 的冷却表没有运行时改写的入口）。
      */
-    public static java.util.List<com.habitrain.core.api.role.v2.skill.RoleSkillSpec> skillSpecs() {
+    public static java.util.List<com.habitrain.core.api.role.v3.skill.RoleSkillSpec> skillSpecs() {
         if (falseRealmDefinition == null) {
             falseRealmDefinition = io.wifi.starrailexpress.api.RoleSkill
                     .skill(FALSE_REALM_ID, "skill.xiaoyu.gao_xiaodi.false_realm", ctx -> {
@@ -99,7 +99,7 @@ public final class GaoxiaodiRoles {
                     .announceToSelf(true)
                     .build();
         }
-        return java.util.List.of(com.habitrain.core.api.role.v2.skill.RoleSkillSpec.of(falseRealmDefinition));
+        return java.util.List.of(com.habitrain.core.api.role.v3.skill.RoleSkillSpec.of(falseRealmDefinition));
     }
 
     public static RoleKey key() {
@@ -107,8 +107,8 @@ public final class GaoxiaodiRoles {
     }
 
     /** 由 {@link AddonRoles#registerViaHabitrain} 调用（仅声明，不提前写入静态引用）。 */
-    public static SRERole register(RoleExtensionRegistrar registrar) {
-        SRERole staged = registrar.add(definition());
+    public static SRERole register(RoleBindings registrar) {
+        SRERole staged = registrar.bind(definition());
         XiaoyuAddon.LOGGER.info("[xiaoyu] 高小弟声明已提交（待 Core 事务提交）: {}",
                 staged == null ? GAOXIAODI_ID : staged.identifier());
         return staged;
@@ -146,7 +146,7 @@ public final class GaoxiaodiRoles {
                 .maxSprintTime(TMMRoles.CIVILIAN_MAX_SPRINT_TICKS)
                 .canSeeTime(false)
                 // 技能一次全量传入（整体替换语义：分两次注册会丢前一次）
-                .skills(skillSpecs().toArray(new com.habitrain.core.api.role.v2.skill.RoleSkillSpec[0]))
+                .skills(skillSpecs().toArray(new com.habitrain.core.api.role.v3.skill.RoleSkillSpec[0]))
                 .roleFactory(GaoxiaodiRoles::buildRole)
                 .build();
     }

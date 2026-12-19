@@ -41,7 +41,7 @@ import java.awt.*;
  * <li>变形冷却显示在玩家头像上，黑雾冷却继续由官方技能 HUD 显示。</li>
  * </ul>
  */
-public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
+public class YaqiPlayerHeadWidget extends Button implements com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
     @Override public void syncCustomSeatState() { syncSeatCooldown(); }
 
 

@@ -52,7 +52,7 @@ public final class RoleCensusDump {
      * 不代表没技能（模仿者白名单 18 个里有 12 个就是这样）。
      */
     public static Stats write(Path file) throws IOException {
-        // 同一个角色可能被多个别名 id 指到（TMMRoles.registerRole 的 alias 参数），按 identifier 去重
+        // 按生效目录中的规范 ID 统计，数据包 legacy_aliases 不单独计数。
         Map<ResourceLocation, SRERole> unique = new LinkedHashMap<>();
         for (SRERole role : TMMRoles.ROLES.values()) {
             if (role != null && role.identifier() != null) {

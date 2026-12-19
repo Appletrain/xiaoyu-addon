@@ -1,0 +1,41 @@
+{
+  "faction": "starrailexpress:killer",
+  "spawn": {
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "xiaoyu:taiyuan_g",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": false
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "trainmurdermystery:knife",
+          "cost": 105
+        },
+        {
+          "item": "trainmurdermystery:revolver",
+          "cost": 285
+        },
+        {
+          "item": "noellesroles:smoke_grenade",
+          "cost": 35
+        },
+        {
+          "item": "trainmurdermystery:lockpick",
+          "cost": 50
+        },
+        {
+          "item": "trainmurdermystery:blackout",
+          "cost": 100
+        }
+      ]
+    }
+  }
+}

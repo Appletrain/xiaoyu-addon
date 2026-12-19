@@ -1,11 +1,7 @@
 # xiaoyu —— StarRailExpress 附属模组（Addon）
 
-> 工作区目录为 `mods/xiaoyu`，成品 `dist/xiaoyu-1.1.0.jar`。构建基线为 Java 21、SRE 5.0.0 和 Habitrain Core 2.1.2。
-> 角色优先使用 SRE / Core 的公开 API 注册。
+> 工作区目录为 `mods/xiaoyu`，成品为 `dist/xiaoyu-1.1.0.jar`。构建基线为 Java 21、SRE 5.1.0 和 Core 2.2.0。当前角色接入方式见 §0b 和 §2。带日期的旧版本排障记录只供追溯。
 
-> ⚠️ **2026-10-16 变更：角色注册已从「原生 SRE」迁到「habitrain_core 角色扩展 API v2 托管」。**
-> 详见 §0b。角色本身的行为、数值、文案、商店、技能**一行未改**。
->
 > ⚠️ **2026-10-16 变更 2：长虹仙已「移除彩蛋角色身份」。**
 > 注册类从 `EggRole` 换回 `NormalRole`，不再要求「本局开彩蛋」；
 > `AddonEggGate`（彩蛋门控）已**删除**。刷新概率已对齐鬼眼杨间：**5000/10000 + 至少 8 人**。
@@ -28,16 +24,9 @@
 
 ---
 
-## 0b. habitrain_core 角色扩展 API v2 接入（2026-10-16）
+## 0b. SRE V3 角色接入
 
-### 改了什么
-
-| 项 | 迁移前 | 迁移后 |
-|---|---|---|
-| 角色注册 | `XiaoyuAddon.onInitialize()` 里直接 `TMMRoles.registerRole(new NormalRole(...))` | `HabitrainRoleProvider`（Fabric 入口点 `habitrain:role_extensions`）→ `registrar.add(RoleDefinition)` |
-| 技能注册 | `AddonSkills.register()` 里 `RoleSkill.register(角色, 两个定义)` | 声明进 `RoleDefinition.skills(...)`，由 Core 统一注册 |
-| `fabric.mod.json` | 只有 `main` / `client` 入口 | 增加 `habitrain:role_extensions` 入口 + `habitrain_core` 依赖 |
-| 构建依赖 | 4 个本地 jar | 增加 `libs/habitrain_core-2.0.25.jar` |
+`sre:role_bootstrap` 发现 `net.xiaoyu.addon.role.catalog.HabitrainRoleProvider`。该类实现 `RoleBehaviorBootstrap`，使用回调参数 `RoleBindings` 调用 `AddonRoles.registerViaHabitrain`。角色 ID 来自数据包，行为声明与客户端资源使用相同 ID。下文关于 2.0.25 的冲突记录只适用于历史版本。
 
 ### ⚠️ habitrain_core 2.0.25 与 vanilla_override 的冲突（2026-10-16 实测定位）
 
@@ -103,7 +92,7 @@ E:\.minecraft\versions\列车自动更新\automodpack\modpacks\play.simpfun.cn-2
 ### 为什么角色必须用 `roleFactory` 而不是纯声明式字段
 
 `RoleDefinition` 的 builder 只覆盖了**一部分** SRE 字段（presentation / faction / spawn /
-compatibility / visibility / inventory / economy / relations）。长虹仙依赖的这些设置在 v2 builder 里
+compatibility / visibility / inventory / economy / relations）。长虹仙依赖的这些设置在 V3 builder 里
 **根本没有对应方法**：
 
 ```
@@ -145,20 +134,11 @@ roleFactory != null ?
    `.skills(...)` 里全量传入**；若还留着一句自己的 `RoleSkill.register(...)`，
    它会在 `SERVER_STARTED` 的 `freeze()` 里被 Core 再覆盖一次。
 
-### 注册时序（一手核对字节码）
+### 注册时序
 
-```
-Fabric 主入口点：
-  xiaoyu  : XiaoyuAddon.onInitialize()          ← 注册物品 / 音效 / 实体 / 构建技能定义
-  habitrain_core : HabiTrainCore.onInitialize()
-      RoleExtensionRegistry.init()
-      CoreLifecycleScope.run(() -> RoleExtensionApi.loadProviders())   ← ★ 回调 HabitrainRoleProvider
-          registrar.add(def)  →  Core 内部 TMMRoles.registerRole(NormalRole)  ← 长虹仙此刻真正进表
-      registerDeclaredSkills()                                          ← 技能在此注册
-  之后（SERVER_STARTED）：freeze() —— 再跑一次 registerDeclaredSkills()，然后冻结注册
-```
-
-⚠️ 因此 **`XiaoyuAddon.onInitialize()` 结束时角色还没进表**，那里不要断言角色已注册。
+1. 主入口初始化模组内容。SRE 独立发现角色入口，不能依赖两个入口的先后顺序。
+2. 提供方在回调内调用 `registrar.bind(definition)` 并声明技能。提交后按目录中的实际对象回填引用。
+3. 服务端从 `data/xiaoyu/sre_roles/` 解析角色。客户端从 `assets/xiaoyu/sre_roles/` 获取显示信息。
 
 ### 在游戏里验收
 
@@ -177,7 +157,7 @@ Fabric 主入口点：
 `HabitrainRoleProvider.requiresClient()` 返回 **false**，因为长虹仙的客户端表现
 （转轮时钟 HUD、绿色透视框、弓朝向切换）全部由本模组自己的 `client` 入口点实现，
 **没有**使用 Core 的受管 HUD / Skin / Screen 声明。声明 true 却没有对应的
-`habitrain:role_client_extensions` provider 会导致客户端一致性校验失败。
+`sre:role_client_bootstrap` provider 会导致客户端一致性校验失败。
 
 ---
 
@@ -862,7 +842,7 @@ E:\yuanma\xiaoyu\
 ├── build.gradle / gradle.properties / settings.gradle   # 构建配置（verify 任务在这里）
 ├── libs\                                                # 本地依赖（源 Mod 产物 + habitrain_core + wathe/ratatouille/sre-lib）
 │   ├── star_rail_express-4.3.0.jar                      # 源 Mod 构建产物
-│   ├── habitrain_core-2.0.25.jar                        # 角色扩展 API v2 宿主（运行期硬依赖）
+│   ├── habitrain_core-2.2.0.jar                         # 角色扩展 API V3 宿主（运行期硬依赖）
 │   └── wathe / ratatouille / sre-lib                    # 源 Mod 前置
 ├── dist\xiaoyu-1.0.0.jar                                # 交付副本（与 build\libs 同字节）
 ├── docs\verification-status.md                          # 机器可读验证记录（自动生成）
@@ -886,7 +866,7 @@ E:\yuanma\xiaoyu\
     │   ├── entity\XianArrowEntity.java    # 灵矢投掷物（拖尾 / 命中点 3×3×3 阵亡 / 5×5×5 击飞含中心）
     │   ├── item\                          # 长虹弓（implement DropRevolverWhenDead）、灵矢、毒箭
     │   ├── role\                          # 长虹仙角色 / 双技能 / RoleData / spawninfo 补写
-    │   │   ├── HabitrainRoleProvider.java # ★ habitrain:role_extensions 入口（托管注册角色）
+    │   │   ├── HabitrainRoleProvider.java # ★ sre:role_bootstrap 入口（托管注册角色）
     │   │   ├── AddonRoles.java            # ★ 角色定义（RoleDefinition + roleFactory → NormalRole）
     │   │   ├── AddonSkills.java           # 双技能定义（经 skillSpecs() 声明进 RoleDefinition）
     │   │   ├── AddonSpawnInfoConfig.java  # 补写 config/starrailexpress-spawninfo.json
@@ -907,29 +887,11 @@ E:\yuanma\xiaoyu\
 
 ## 2. 添加一个新角色（最小步骤）
 
-在 `AddonRoles.java` 里复制示例角色，改三处：
+1. 新增 `src/main/resources/data/xiaoyu/sre_roles/my_role.json`，按同目录的角色示例声明阵营、生成条件与技能。
+2. 新增 `src/main/resources/assets/xiaoyu/sre_roles/my_role.json`，配置颜色和翻译键。两条路径都对应 `xiaoyu:my_role`。
+3. 在 `role/catalog/AddonRoles.java` 的 `registerViaHabitrain(RoleBindings registrar)` 中绑定同 ID 的行为。需要自定义角色对象时配置 `roleFactory`。绑定技能时使用完整的 `.skills(...)` 列表。
 
-```java
-public static final ResourceLocation MY_ROLE_ID = XiaoyuAddon.id("my_role");   // ⚠️ path 必须全局唯一
-public static SRERole MY_ROLE;
-
-MY_ROLE = TMMRoles.registerRole(new NormalRole(
-        MY_ROLE_ID,
-        0xFF8800,                 // 公告颜色
-        true,                     // isInnocent  乘客(好人)阵营
-        false,                    // canUseKiller 是否有杀手能力
-        SRERole.MoodType.REAL,    // 好人 REAL / 杀手 FAKE / 中立 NONE
-        Integer.MAX_VALUE,        // 冲刺时长上限（tick）
-        false                     // 是否可见游戏计时
-))
-        .setCanSeeCoin(true)          // 看得见金币
-        .setRoleData(MyRoleData::new) // 角色数据（可选）
-        .setDefaultMax(1);            // 每局最大刷新数 → config\starrailexpress-spawninfo.json 的 maxSpawn
-```
-
-阵营决定胜负与自带物品：`isInnocent=true/canUseKiller=false` = 乘客(好人)；
-`false/true` = 杀手（自带刀）；`false/false` = 中立。
-警长(治安官)额外链式 `.setVigilanteTeam(true)`。
+V3 基础翻译键为 `role.xiaoyu.my_role.name`、`role.xiaoyu.my_role.intro` 和 `announcement.sre.role.xiaoyu.my_role`。以下键还用于现有界面。
 
 **文案（必须补，否则角色面板显示原始 id）**——写进 `assets/xiaoyu/lang/zh_cn.json` 和 `en_us.json`，
 键名是**固定格式**，`<path>` 用角色 id 的 path：
@@ -965,22 +927,9 @@ entries.add(new ShopEntry(AddonItems.poisonArrow(), 75, dev.doctor4t.wathe.util.
 
 ---
 
-## 4. 添加技能（推荐：统一技能系统 RoleSkill）
+## 4. 添加技能
 
-写进 `AddonSkills.java`，**在 `AddonRoles.register()` 之后调用**（技能要引用角色实例）：
-
-```java
-RoleSkill.register(AddonRoles.MY_ROLE,   // ⚠️ 一个角色只调用一次，见 §6.8
-    RoleSkill.skill(XiaoyuAddon.id("my_skill"), "skill.xiaoyu.my.skill", ctx -> {
-        ServerPlayer p = ctx.player();
-        if (p == null || p.isSpectator()) return false;   // false = 不消耗冷却
-        // ... 技能效果 ...
-        return true;                                      // true = 消耗冷却
-    }).shifted(false).cooldownSeconds(80).showOnHud(true).announceToSelf(true).build(),
-    RoleSkill.skill(XiaoyuAddon.id("my_awaken"), "skill.xiaoyu.my.awaken", ctx -> { ... })
-        .shifted(true)      // 潜行 + G，且不参与 V 键轮换
-        .cooldownSeconds(80).build());
-```
+在 `role/action/AddonSkills.java` 中构建技能，按 `skillSpecs()` 的方式返回 `RoleSkillSpec` 列表，交给同一角色的 `RoleDefinition`。同时在对应数据文件的 `skills` 中填写槽位和一致的处理器 ID。参照 `changhong_xian.json`，主技能为 `primary_g`，潜行技能为 `secondary_shift_g`。
 
 - 默认绑定 **G 键**；`.shifted(true)` = 潜行+G 的副技能；多个非 shifted 技能用 V/Y 键切换。
 - 旁观者拦截、`SKILL_BANED` 效果拦截由统一管线自动处理，不用自己写。

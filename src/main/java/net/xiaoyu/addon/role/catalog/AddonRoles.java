@@ -1,14 +1,14 @@
 package net.xiaoyu.addon.role.catalog;
 
 import com.habitrain.core.api.EffectOwnershipApi;
-import com.habitrain.core.api.role.v2.RoleExtensionRegistrar;
-import com.habitrain.core.api.role.v2.RoleKey;
-import com.habitrain.core.api.role.v2.definition.RoleCompatibilityProfile;
-import com.habitrain.core.api.role.v2.definition.RoleDefinition;
-import com.habitrain.core.api.role.v2.definition.RoleFactionProfile;
-import com.habitrain.core.api.role.v2.definition.RolePresentation;
-import com.habitrain.core.api.role.v2.definition.RoleSpawnProfile;
-import com.habitrain.core.api.role.v2.skill.RoleSkillSpec;
+import com.habitrain.core.api.role.v3.RoleBindings;
+import com.habitrain.core.api.role.v3.RoleKey;
+import com.habitrain.core.api.role.v3.definition.RoleCompatibilityProfile;
+import com.habitrain.core.api.role.v3.definition.RoleDefinition;
+import com.habitrain.core.api.role.v3.definition.RoleFactionProfile;
+import com.habitrain.core.api.role.v3.definition.RolePresentation;
+import com.habitrain.core.api.role.v3.definition.RoleSpawnProfile;
+import com.habitrain.core.api.role.v3.skill.RoleSkillSpec;
 import io.wifi.starrailexpress.api.EggRole;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
@@ -50,27 +50,24 @@ import net.xiaoyu.addon.role.state.HuangRoleData;
  * 长虹仙 —— 警长阵营 / **特殊警长** / **彩蛋角色**（{@link EggRole}），
  * 出现概率 = 彩蛋局 15% × 本角色 30% ≈ 4.5%（且需 12 人以上），自带商店（毒箭 75）。
  *
- * <h2>注册路径：habitrain_core 角色扩展 API v2（托管）</h2>
- * 本类**不再**直接调用 {@code TMMRoles.registerRole()}。改为由
- * {@link HabitrainRoleProvider} 实现 Fabric 入口点 {@code habitrain:role_extensions}，
- * Core 在初始化期回调它，我们通过 {@link #registerViaHabitrain(RoleExtensionRegistrar)}
- * 在**回调参数 registrar** 上声明 {@link RoleDefinition}；Core 内部完成
- * {@code TMMRoles.registerRole(...)} 与技能注册。
+ * <h2>角色注册表 v3</h2>
+ * {@link HabitrainRoleProvider} 通过 {@code sre:role_bootstrap} 调用
+ * {@link #registerViaHabitrain(RoleBindings)}。数据包提供角色 ID，Core 事务绑定行为和状态。
  *
  * <p><b>为什么用 {@code roleFactory} 而不是纯声明式字段：</b>
  * {@code RoleDefinition} 只覆盖了一部分 SRE 字段（presentation / faction / spawn /
  * compatibility / visibility / inventory / economy / relations）。长虹仙依赖的这些 SRE 设置
- * **在 v2 builder 里根本没有对应方法**：
+ * **在 v3 builder 里根本没有对应方法**：
  * {@code setCanKillWithBowAndCrossbow}、{@code setCanAutoAddMoney}、
  * {@code setSpecialVigilante}、{@code setRefreshableSpecialVigilante}、
  * {@code setServerGameTickEvent}、{@code setRoleData}、{@code setDefaultEnableChance}，
  * 以及 {@code getDefaultItems()} / {@code getShopEntries()} 两个重写。
  *
- * <p>一手核对 habitrain_core-2.0.25 字节码
- * （{@code ManagedSRERole.compile(RoleDefinition)}）：当 {@code roleFactory} 非空时，
+ * <p>Core 编译受管行为时保留角色的原生实现。
+ * 当 {@code roleFactory} 非空时，
  * Core 会调用工厂拿到 {@code SRERole}，校验它的 {@code identifier()} 必须等于
- * {@code RoleDefinition.key().location()}，然后**照常**调用 applyCommonProfiles，
- * 最后把该实例交给 {@code TMMRoles.registerRole}。所以：
+ * {@code RoleDefinition.key().location()}，然后应用通用配置。
+ * SRE 将行为绑定到对应 ID，角色是否可用由生效的数据包快照决定。
  * <ul>
  * <li>工厂里返回**完整配置好的 {@link EggRole}** ⇒ 上面那一长串 SRE 设置与两个重写全部保留；</li>
  * <li>{@code RoleDefinition} 里的 profile 字段**仍会生效**（Core 会再叠加上去），
@@ -211,15 +208,15 @@ public final class AddonRoles {
     }
 
     /**
-     * habitrain v2 provider 的注册回调 —— 由 {@link HabitrainRoleProvider#register} 调用。
+     * V3 角色行为绑定回调，由 {@link HabitrainRoleProvider#register} 调用。
      *
      * <p><b>纯声明约束：</b>本方法运行在 Core 的 {@code ProviderRegistrationTransaction} 事务中，
      * 仅负责将 8 个角色的 {@link RoleDefinition} 递交给 {@code registrar}；不得在此处写入全局静态字段、
      * 挂载伴生职业、初始化继承表或写盘 {@code spawninfo}，避免事务失败回滚后留下半初始化状态。
      * 上述提交后副作用统一由 {@link #bindCommittedRolesIfReady(String)} 幂等执行。</p>
      */
-    public static void registerViaHabitrain(RoleExtensionRegistrar registrar) {
-        SRERole stagedChanghong = registrar.add(definition());
+    public static void registerViaHabitrain(RoleBindings registrar) {
+        SRERole stagedChanghong = registrar.bind(definition());
         XiaoyuAddon.LOGGER.info("[xiaoyu] 长虹仙声明已提交（待 Core 事务提交）: {} （技能 {} 个）",
                 stagedChanghong == null ? CHANGHONG_XIAN_ID : stagedChanghong.identifier(),
                 AddonSkills.skillSpecs().size());
