@@ -46,4 +46,26 @@ class FalseRealmRollbackTest {
         assertEquals(25L, at30.tick());
         assertEquals(40L, FalseRealmManager.findFrame(track, 99L).tick());
     }
+
+    @Test
+    void repairModeCreativeAndExcludedPlayersAreSkippedAtCaptureAndRestore() {
+        assertFalse(FalseRealmManager.shouldSkipForFalseRealm(false, false, true));
+        assertTrue(FalseRealmManager.shouldSkipForFalseRealm(true, false, true));
+        assertTrue(FalseRealmManager.shouldSkipForFalseRealm(false, true, true));
+        assertTrue(FalseRealmManager.shouldSkipForFalseRealm(false, false, false));
+
+        assertFalse(FalseRealmManager.shouldSkipAtRestore(false, false));
+        assertTrue(FalseRealmManager.shouldSkipAtRestore(true, false));
+        assertTrue(FalseRealmManager.shouldSkipAtRestore(false, true));
+        assertTrue(FalseRealmManager.shouldSkipAtRestore(true, true));
+    }
+
+    @Test
+    void spectatorTransitionNeverAppliesToCreativeOrExcludedPlayers() {
+        assertTrue(FalseRealmManager.shouldSwitchToSpectator(false, false, false));
+        assertFalse(FalseRealmManager.shouldSwitchToSpectator(true, false, false));
+        assertFalse(FalseRealmManager.shouldSwitchToSpectator(false, true, false));
+        assertFalse(FalseRealmManager.shouldSwitchToSpectator(false, false, true));
+        assertFalse(FalseRealmManager.shouldSwitchToSpectator(false, true, true));
+    }
 }

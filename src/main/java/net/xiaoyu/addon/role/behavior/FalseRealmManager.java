@@ -161,15 +161,53 @@ public final class FalseRealmManager {
         }
     }
 
-    /** 过滤掉受塔罗排除的玩家，得出参与本次经济/统计回滚的目标玩家集合。 */
-    static Set<UUID> computeRestoredPlayers(Set<UUID> snapshotIds, Set<UUID> tarotExcluded) {
+    /** 过滤掉受排除（塔罗会议、维修模式、创造模式等）的玩家，得出参与本次经济/统计回滚的目标玩家集合。 */
+    static Set<UUID> computeRestoredPlayers(Set<UUID> snapshotIds, Set<UUID> excludedIds) {
         Set<UUID> out = new LinkedHashSet<>();
         if (snapshotIds == null) {
             return out;
         }
         for (UUID id : snapshotIds) {
-            if (id != null && (tarotExcluded == null || !tarotExcluded.contains(id))) {
+            if (id != null && (excludedIds == null || !excludedIds.contains(id))) {
                 out.add(id);
+            }
+        }
+        return out;
+    }
+
+    static boolean shouldSkipForFalseRealm(boolean creative, boolean excluded, boolean hasRole) {
+        return creative || excluded || !hasRole;
+    }
+
+    static boolean shouldSkipAtRestore(boolean creative, boolean excluded) {
+        return creative || excluded;
+    }
+
+    static boolean shouldSwitchToSpectator(boolean snapAlive, boolean creative, boolean excluded) {
+        return !snapAlive && !creative && !excluded;
+    }
+
+    private static boolean isExcludedPlayer(ServerPlayer player) {
+        return player == null || shouldSkipAtRestore(player.isCreative(), PlayerParticipation.isExcluded(player));
+    }
+
+    private static boolean shouldSkipCapture(ServerPlayer player, SREGameWorldComponent gameWorld) {
+        return player == null || shouldSkipForFalseRealm(
+                player.isCreative(),
+                PlayerParticipation.isExcluded(player),
+                gameWorld != null && gameWorld.getRole(player) != null);
+    }
+
+    private static Set<UUID> collectExcludedOnlinePlayers(ServerLevel level, Set<UUID> tarotExcluded) {
+        Set<UUID> out = new LinkedHashSet<>();
+        if (tarotExcluded != null) {
+            out.addAll(tarotExcluded);
+        }
+        if (level != null && level.getServer() != null) {
+            for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
+                if (isExcludedPlayer(player)) {
+                    out.add(player.getUUID());
+                }
             }
         }
         return out;
@@ -245,6 +283,10 @@ public final class FalseRealmManager {
                 if (liveRound == null || !Objects.equals(pr.roundId(), liveRound)) {
                     return;
                 }
+                if (isExcludedPlayer(live)) {
+                    XiaoyuAddon.LOGGER.info("[假世真界] 跳过维修/创造模式玩家重连补完还原: {}", live.getGameProfile().getName());
+                    return;
+                }
                 Set<UUID> single = Set.of(live.getUUID());
                 discardBodiesForPlayers(targetLevel, safePlayArea(targetLevel), single);
                 int replaySizeBefore = currentReplayTimelineSize();
@@ -309,6 +351,9 @@ public final class FalseRealmManager {
         Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
         Map<UUID, Long> lastAliveTicks = new LinkedHashMap<>();
         for (ServerPlayer player : level.players()) {
+            if (shouldSkipCapture(player, gameWorld)) {
+                continue;
+            }
             Snapshot snap = snapshot(player);
             snapshots.put(player.getUUID(), snap);
             if (snap.alive()) {
@@ -320,7 +365,7 @@ public final class FalseRealmManager {
             for (ServerPlayer player : level.getServer().getPlayerList().getPlayers()) {
                 if (!snapshots.containsKey(player.getUUID())
                         && MatchRestStateApi.isResting(player)
-                        && gameWorld.getRole(player) != null) {
+                        && !shouldSkipCapture(player, gameWorld)) {
                     snapshots.put(player.getUUID(), snapshot(player));
                 }
             }
@@ -493,7 +538,7 @@ public final class FalseRealmManager {
     }
 
     private static void onPlayerDeath(ServerPlayer victim, ResourceLocation deathReason) {
-        if (GameConstants.DeathReasons.SHOT_INNOCENT.equals(deathReason)) {
+        if (GameConstants.DeathReasons.SHOT_INNOCENT.equals(deathReason) || isExcludedPlayer(victim)) {
             return;
         }
         if (ACTIVE.isEmpty()) {
@@ -559,7 +604,7 @@ public final class FalseRealmManager {
         }
         for (ServerPlayer player : level.players()) {
             UUID id = player.getUUID();
-            if (!cast.snapshots().containsKey(id) || !PlayerParticipation.isActive(player)) {
+            if (!cast.snapshots().containsKey(id) || isExcludedPlayer(player) || !PlayerParticipation.isActive(player)) {
                 continue;
             }
             cast.lastAliveTicks().put(id, now);
@@ -605,7 +650,7 @@ public final class FalseRealmManager {
         for (Map.Entry<UUID, Snapshot> entry : cast.snapshots().entrySet()) {
             UUID id = entry.getKey();
             ServerPlayer player = server.getPlayerList().getPlayer(id);
-            if (player == null) {
+            if (player == null || isExcludedPlayer(player)) {
                 continue;
             }
             boolean inLevelOrRest = player.level() == level || MatchRestStateApi.isResting(player);
@@ -755,7 +800,7 @@ public final class FalseRealmManager {
                 continue;
             }
             ServerPlayer player = level.getServer().getPlayerList().getPlayer(id);
-            if (player == null || player.level() != level) {
+            if (player == null || player.level() != level || isExcludedPlayer(player)) {
                 continue;
             }
             freeze(rewind, player);
@@ -791,12 +836,13 @@ public final class FalseRealmManager {
         }
 
         net.xiaoyu.addon.item.WanfaChatCast.clear();
+        Set<UUID> excludedIds = collectExcludedOnlinePlayers(level, playing.tarotExcluded);
         // 先恢复容器/掉落/时钟/击杀统计与抽奖经济检查点，再还原玩家余额，避免 shop.sync() 写出虚假收支流水
         if (level != null) {
-            restoreWorldState(level, cast, playing.tarotExcluded);
+            restoreWorldState(level, cast, excludedIds);
         }
-        Set<UUID> restoredPlayers = computeRestoredPlayers(cast.snapshots().keySet(), playing.tarotExcluded);
-        // 注意：MatchDetailRecorder 将空集合视为“全员回滚”，全部被塔罗排除时必须发送 DISCARD 而非 RESTORE
+        Set<UUID> restoredPlayers = computeRestoredPlayers(cast.snapshots().keySet(), excludedIds);
+        // 注意：MatchDetailRecorder 将空集合视为“全员回滚”，全部被排除时必须发送 DISCARD 而非 RESTORE
         if (!restoredPlayers.isEmpty()) {
             MatchRollbackEvents.RESTORE.invoker().onRollbackRestore(cast.windowId(), level, restoredPlayers);
         } else {
@@ -805,7 +851,7 @@ public final class FalseRealmManager {
 
         Set<UUID> aliveToClearBodies = new HashSet<>();
         for (Map.Entry<UUID, Snapshot> e : cast.snapshots().entrySet()) {
-            if (e.getValue().alive() && !playing.tarotExcluded.contains(e.getKey())) {
+            if (e.getValue().alive() && !excludedIds.contains(e.getKey())) {
                 aliveToClearBodies.add(e.getKey());
             }
         }
@@ -817,19 +863,22 @@ public final class FalseRealmManager {
         if (server != null && level != null) {
             for (Map.Entry<UUID, Snapshot> entry : cast.snapshots().entrySet()) {
                 UUID id = entry.getKey();
-                if (playing.tarotExcluded.contains(id)) {
-                    ServerPlayer excluded = server.getPlayerList().getPlayer(id);
-                    if (excluded != null) {
-                        thaw(playing, excluded);
+                ServerPlayer player = server.getPlayerList().getPlayer(id);
+                if (excludedIds.contains(id)) {
+                    if (player != null) {
+                        thaw(playing, player);
                     }
                     continue;
                 }
-                ServerPlayer player = server.getPlayerList().getPlayer(id);
                 if (player == null) {
                     PENDING_RESTORES.put(id, new PendingRestore(level.dimension(), cast.roundId(), entry.getValue()));
                     continue;
                 }
-                // 所有未受塔罗排除的在线玩家（含已切维度/休息区玩家）一律当场传送并完整还原
+                if (isExcludedPlayer(player)) {
+                    thaw(playing, player);
+                    continue;
+                }
+                // 所有未受排除的在线参战玩家（含已切维度/休息区玩家）一律当场传送并完整还原
                 thaw(playing, player);
                 restore(player, level, entry.getValue());
                 restored++;
@@ -996,6 +1045,9 @@ public final class FalseRealmManager {
     }
 
     private static void restore(ServerPlayer player, ServerLevel level, Snapshot snap) {
+        if (isExcludedPlayer(player)) {
+            return;
+        }
         MatchCheckpointApi.clearPlayerTransientSlots(player);
         if (snap.alive() && (!PlayerParticipation.isActive(player) || MatchRestStateApi.isResting(player))) {
             // GameUtils.revivePlayer 通过 Core 休息区 Mixin 清理 /rest 暂存并恢复生命身份；不重复记录回放复活
@@ -1047,7 +1099,7 @@ public final class FalseRealmManager {
         if (snap.alive()) {
             player.setGameMode(snap.gameMode() != null ? snap.gameMode() : GameType.ADVENTURE);
             player.setHealth(Math.max(1.0F, Math.min(player.getMaxHealth(), snap.health())));
-        } else {
+        } else if (shouldSwitchToSpectator(snap.alive(), player.isCreative(), PlayerParticipation.isExcluded(player))) {
             player.setGameMode(GameType.SPECTATOR);
         }
 
