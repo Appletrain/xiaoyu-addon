@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.match.MatchCheckpointApi;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
 import com.habitrain.core.api.MatchRestStateApi;
@@ -9,7 +10,6 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.data.RoleData;
 import io.wifi.starrailexpress.api.replay.GameReplayData;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
-import io.wifi.starrailexpress.cca.ExtraSlotComponent;
 import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
@@ -34,9 +34,7 @@ import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
-import net.minecraft.core.SectionPos;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceKey;
@@ -44,16 +42,11 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.util.Mth;
-import net.minecraft.world.Container;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec2;
 import net.minecraft.world.phys.Vec3;
@@ -102,9 +95,6 @@ public final class FalseRealmManager {
         }
     }
 
-    private record WorldItemSnapshot(Vec3 pos, Vec3 vel, ItemStack stack, boolean hasPickupDelay) {
-    }
-
     private record KillInfoCopy(List<GameUtils.PlayerKillResultInfo> deaths,
                                 List<GameUtils.PlayerKillResultInfo> kills) {
     }
@@ -149,8 +139,6 @@ public final class FalseRealmManager {
             Map<UUID, Snapshot> snapshots,
             Map<UUID, List<Frame>> tracks,
             Map<UUID, Long> lastAliveTicks,
-            List<WorldItemSnapshot> worldItems,
-            Map<BlockPos, List<ItemStack>> containerSnapshots,
             Map<UUID, Integer> playerKillsSnapshot,
             Map<UUID, KillInfoCopy> killInfoSnapshot,
             Map<UUID, PlayerStatsData> statsSnapshot) {
@@ -311,6 +299,13 @@ public final class FalseRealmManager {
         UUID windowId = UUID.randomUUID();
         AABB playArea = safePlayArea(level);
 
+        // 通过 L1 统一检查点捕获全场地面掉落物与容器（触发 BEFORE_CAPTURE / 决斗退场；回滚账本事件仍由本类精确控制塔罗排除）
+        MatchCheckpointApi.capture(
+                level,
+                MatchCheckpointApi.CaptureOptions.defaults()
+                        .withWindowId(windowId)
+                        .withEmitLifecycleEvents(false));
+
         Map<UUID, Snapshot> snapshots = new LinkedHashMap<>();
         Map<UUID, Long> lastAliveTicks = new LinkedHashMap<>();
         for (ServerPlayer player : level.players()) {
@@ -331,8 +326,6 @@ public final class FalseRealmManager {
             }
         }
 
-        List<WorldItemSnapshot> worldItems = captureWorldItems(level, playArea);
-        Map<BlockPos, List<ItemStack>> containers = captureContainers(level, playArea);
         Map<UUID, Integer> playerKillsSnap = gameWorld.snapshotPlayerKills();
         Map<UUID, KillInfoCopy> killInfoSnap = captureKillInfo(snapshots.keySet());
         Map<UUID, PlayerStatsData> statsSnap = capturePlayerStats(snapshots.keySet());
@@ -355,8 +348,6 @@ public final class FalseRealmManager {
                 snapshots,
                 new LinkedHashMap<>(),
                 lastAliveTicks,
-                worldItems,
-                containers,
                 playerKillsSnap,
                 killInfoSnap,
                 statsSnap);
@@ -369,7 +360,9 @@ public final class FalseRealmManager {
         data.sync();
         caster.displayClientMessage(Component.translatable("message.xiaoyu.gao_xiaodi.false_realm_start"), true);
         XiaoyuAddon.LOGGER.info("[假世真界] 开窗: window={} caster={} 快照人数={} 物品={} 容器={}",
-                windowId, caster.getName().getString(), snapshots.size(), worldItems.size(), containers.size());
+                windowId, caster.getName().getString(), snapshots.size(),
+                MatchCheckpointApi.capturedItemCount(windowId),
+                MatchCheckpointApi.capturedContainerCount(windowId));
         return true;
     }
 
@@ -385,15 +378,7 @@ public final class FalseRealmManager {
     private static Snapshot snapshot(ServerPlayer player) {
         ListTag inventory = new ListTag();
         player.getInventory().save(inventory);
-        Map<ResourceLocation, ItemStack> extraSlots = new LinkedHashMap<>();
-        ExtraSlotComponent extra = ExtraSlotComponent.KEY.maybeGet(player).orElse(null);
-        if (extra != null && extra.SLOTS != null) {
-            for (Map.Entry<ResourceLocation, ItemStack> e : extra.SLOTS.entrySet()) {
-                if (e.getKey() != null && e.getValue() != null && !e.getValue().isEmpty()) {
-                    extraSlots.put(e.getKey(), e.getValue().copy());
-                }
-            }
-        }
+        Map<ResourceLocation, ItemStack> extraSlots = MatchCheckpointApi.snapshotExtraSlots(player);
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
         SREPlayerMoodComponent mood = SREPlayerMoodComponent.KEY.get(player);
         SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
@@ -423,51 +408,6 @@ public final class FalseRealmManager {
                 poison == null ? null : poison.poisoner,
                 PlayerParticipation.isActive(player),
                 player.gameMode.getGameModeForPlayer());
-    }
-
-    private static List<WorldItemSnapshot> captureWorldItems(ServerLevel level, AABB area) {
-        List<WorldItemSnapshot> out = new ArrayList<>();
-        for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, area)) {
-            if (!item.isRemoved() && !item.getItem().isEmpty()) {
-                out.add(new WorldItemSnapshot(
-                        item.position(),
-                        item.getDeltaMovement(),
-                        item.getItem().copy(),
-                        item.hasPickUpDelay()));
-            }
-        }
-        return out;
-    }
-
-    private static Map<BlockPos, List<ItemStack>> captureContainers(ServerLevel level, AABB area) {
-        Map<BlockPos, List<ItemStack>> out = new LinkedHashMap<>();
-        int minCX = SectionPos.blockToSectionCoord(Mth.floor(area.minX));
-        int maxCX = SectionPos.blockToSectionCoord(Mth.floor(area.maxX));
-        int minCZ = SectionPos.blockToSectionCoord(Mth.floor(area.minZ));
-        int maxCZ = SectionPos.blockToSectionCoord(Mth.floor(area.maxZ));
-        for (int cx = minCX; cx <= maxCX; cx++) {
-            for (int cz = minCZ; cz <= maxCZ; cz++) {
-                LevelChunk chunk = level.getChunkSource().getChunkNow(cx, cz);
-                if (chunk == null) {
-                    continue;
-                }
-                for (Map.Entry<BlockPos, BlockEntity> entry : chunk.getBlockEntities().entrySet()) {
-                    BlockPos pos = entry.getKey();
-                    if (!area.contains(pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5)) {
-                        continue;
-                    }
-                    if (entry.getValue() instanceof Container container) {
-                        int size = container.getContainerSize();
-                        List<ItemStack> items = new ArrayList<>(size);
-                        for (int i = 0; i < size; i++) {
-                            items.add(container.getItem(i).copy());
-                        }
-                        out.put(pos.immutable(), items);
-                    }
-                }
-            }
-        }
-        return out;
     }
 
     private static Map<UUID, KillInfoCopy> captureKillInfo(Set<UUID> participantIds) {
@@ -767,6 +707,7 @@ public final class FalseRealmManager {
         if (cast == null) {
             return;
         }
+        MatchCheckpointApi.discard(cast.windowId());
         MatchRollbackEvents.DISCARD.invoker().onRollbackDiscard(cast.windowId(), cast.level());
         MinecraftServer server = cast.level() == null ? null : cast.level().getServer();
         ServerPlayer caster = server == null ? null : server.getPlayerList().getPlayer(casterId);
@@ -798,6 +739,7 @@ public final class FalseRealmManager {
         net.xiaoyu.addon.item.WanfaChatCast.clear();
         ServerLevel level = cast.level();
         if (level == null) {
+            MatchCheckpointApi.discard(cast.windowId());
             MatchRollbackEvents.DISCARD.invoker().onRollbackDiscard(cast.windowId(), null);
             return;
         }
@@ -834,6 +776,7 @@ public final class FalseRealmManager {
         MinecraftServer server = level == null ? null : level.getServer();
 
         if (!restoreState) {
+            MatchCheckpointApi.discard(cast.windowId());
             MatchRollbackEvents.DISCARD.invoker().onRollbackDiscard(cast.windowId(), level);
             if (server != null) {
                 for (UUID id : playing.frozenPlayers) {
@@ -850,7 +793,7 @@ public final class FalseRealmManager {
         net.xiaoyu.addon.item.WanfaChatCast.clear();
         // 先恢复容器/掉落/时钟/击杀统计与抽奖经济检查点，再还原玩家余额，避免 shop.sync() 写出虚假收支流水
         if (level != null) {
-            restoreWorldState(level, cast);
+            restoreWorldState(level, cast, playing.tarotExcluded);
         }
         Set<UUID> restoredPlayers = computeRestoredPlayers(cast.snapshots().keySet(), playing.tarotExcluded);
         // 注意：MatchDetailRecorder 将空集合视为“全员回滚”，全部被塔罗排除时必须发送 DISCARD 而非 RESTORE
@@ -924,53 +867,14 @@ public final class FalseRealmManager {
                 reason, cast.windowId(), cast.casterId(), restored, PENDING_RESTORES.size());
     }
 
-    private static void restoreWorldState(ServerLevel level, Cast cast) {
-        // 先关闭该世界玩家正在打开的容器界面，防止读写并发复制
-        for (ServerPlayer p : level.players()) {
-            if (p.containerMenu != p.inventoryMenu) {
-                p.closeContainer();
-            }
-        }
-        restoreContainers(level, cast.containerSnapshots());
-        restoreWorldItems(level, cast.playArea(), cast.worldItems());
+    private static void restoreWorldState(ServerLevel level, Cast cast, Set<UUID> tarotExcluded) {
+        MatchCheckpointApi.restore(
+                cast.windowId(),
+                level.getServer(),
+                MatchCheckpointApi.RestoreOptions.defaults()
+                        .withExcludedPlayers(tarotExcluded));
         restoreGameTime(level, cast.gameTimeSnapshot());
         restoreKillTracking(level, cast);
-    }
-
-    private static void restoreContainers(ServerLevel level, Map<BlockPos, List<ItemStack>> snapshots) {
-        for (Map.Entry<BlockPos, List<ItemStack>> entry : snapshots.entrySet()) {
-            BlockPos pos = entry.getKey();
-            if (!level.isLoaded(pos)) {
-                continue;
-            }
-            BlockEntity be = level.getBlockEntity(pos);
-            if (!(be instanceof Container container)) {
-                continue;
-            }
-            List<ItemStack> saved = entry.getValue();
-            int size = container.getContainerSize();
-            for (int i = 0; i < size; i++) {
-                ItemStack stack = i < saved.size() ? saved.get(i).copy() : ItemStack.EMPTY;
-                container.setItem(i, stack);
-            }
-            container.setChanged();
-        }
-    }
-
-    private static void restoreWorldItems(ServerLevel level, AABB area, List<WorldItemSnapshot> savedItems) {
-        for (ItemEntity current : level.getEntitiesOfClass(ItemEntity.class, area)) {
-            current.discard();
-        }
-        for (WorldItemSnapshot snap : savedItems) {
-            ItemEntity entity = new ItemEntity(level, snap.pos().x, snap.pos().y, snap.pos().z, snap.stack().copy());
-            entity.setDeltaMovement(snap.vel());
-            if (snap.hasPickupDelay()) {
-                entity.setDefaultPickUpDelay();
-            } else {
-                entity.setNoPickUpDelay();
-            }
-            level.addFreshEntity(entity);
-        }
     }
 
     private static void restoreGameTime(ServerLevel level, int gameTimeSnapshot) {
@@ -1092,9 +996,7 @@ public final class FalseRealmManager {
     }
 
     private static void restore(ServerPlayer player, ServerLevel level, Snapshot snap) {
-        if (player.containerMenu != player.inventoryMenu) {
-            player.closeContainer();
-        }
+        MatchCheckpointApi.clearPlayerTransientSlots(player);
         if (snap.alive() && (!PlayerParticipation.isActive(player) || MatchRestStateApi.isResting(player))) {
             // GameUtils.revivePlayer 通过 Core 休息区 Mixin 清理 /rest 暂存并恢复生命身份；不重复记录回放复活
             GameUtils.revivePlayer(player, snap.pos().x, snap.pos().y, snap.pos().z);
@@ -1102,14 +1004,7 @@ public final class FalseRealmManager {
 
         player.getInventory().clearContent();
         player.getInventory().load(snap.inventory());
-        ExtraSlotComponent extra = ExtraSlotComponent.KEY.maybeGet(player).orElse(null);
-        if (extra != null) {
-            extra.clear();
-            for (Map.Entry<ResourceLocation, ItemStack> e : snap.extraSlots().entrySet()) {
-                extra.setItem(e.getKey(), e.getValue().copy());
-            }
-            extra.sync();
-        }
+        MatchCheckpointApi.restoreExtraSlots(player, snap.extraSlots());
         player.getInventory().setChanged();
         player.containerMenu.broadcastChanges();
 
@@ -1180,6 +1075,7 @@ public final class FalseRealmManager {
         Rewind playing = rewind;
         if (playing != null) {
             rewind = null;
+            MatchCheckpointApi.discard(playing.cast.windowId());
             MatchRollbackEvents.DISCARD.invoker().onRollbackDiscard(playing.cast.windowId(), playing.cast.level());
             ServerLevel level = playing.cast.level();
             if (level != null) {
