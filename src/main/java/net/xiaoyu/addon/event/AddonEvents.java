@@ -79,6 +79,11 @@ public final class AddonEvents {
         net.xiaoyu.addon.role.behavior.GunDropGuard.register();        // 死亡掉枪兜底（官方只扫主背包，副手会漏）
         net.xiaoyu.addon.role.behavior.TraitorKillReward.register(); // 倒戈者击杀 +25 金币（官方只认角色对象，发不到）
         net.xiaoyu.addon.item.WanfaChatCast.register();       // 万法符 · 文本技能（电报员/广播员）的聊天输入通道
+        WeaponCombatEvents.ALLOW_POISON_ARROW.register((shooter, arrowStack) -> {
+            if (shooter == null || !AddonItems.isPoisonArrow(arrowStack)) return false;
+            var game = SREGameWorldComponent.KEY.getNullable(shooter.level());
+            return game != null && game.isRole(shooter, AddonRoles.CHANGHONG_XIAN);
+        });
         WeaponCombatEvents.ARROW_HIT.register((shooter, victim, arrow) -> {
             if (!AddonItems.isPoisonArrow(arrow.getPickupItemStackOrigin())
                     || SafeTimeGuard.isBanned(shooter) || SafeTimeGuard.isBanned(victim)) return false;

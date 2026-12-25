@@ -68,4 +68,26 @@ class FalseRealmRollbackTest {
         assertFalse(FalseRealmManager.shouldSwitchToSpectator(false, false, true));
         assertFalse(FalseRealmManager.shouldSwitchToSpectator(false, true, true));
     }
+
+    @Test
+    void voodooTargetSnapshotAndRestorePreserveBoundTargetAndSkipNonVoodoo() {
+        UUID voodooOwner = UUID.randomUUID();
+        UUID boundTarget = UUID.randomUUID();
+
+        // 开窗前已绑定目标：捕获并还原为原绑定目标
+        UUID snappedBound = FalseRealmManager.captureVoodooTarget(voodooOwner, true, boundTarget);
+        assertEquals(boundTarget, snappedBound);
+        assertEquals(boundTarget, FalseRealmManager.resolveRestoredVoodooTarget(voodooOwner, snappedBound, true));
+
+        // 开窗前未绑定（自身哨兵或异常 null）：归一化为自身 UUID，避免客户端空目标空白按钮
+        assertEquals(voodooOwner, FalseRealmManager.captureVoodooTarget(voodooOwner, true, voodooOwner));
+        UUID normalizedNull = FalseRealmManager.captureVoodooTarget(voodooOwner, true, null);
+        assertEquals(voodooOwner, normalizedNull);
+        assertEquals(voodooOwner, FalseRealmManager.resolveRestoredVoodooTarget(voodooOwner, normalizedNull, true));
+
+        // 非巫毒玩家或还原时已失去巫毒组件：不捕获、不回写
+        assertNull(FalseRealmManager.captureVoodooTarget(voodooOwner, false, boundTarget));
+        assertNull(FalseRealmManager.resolveRestoredVoodooTarget(voodooOwner, snappedBound, false));
+        assertNull(FalseRealmManager.resolveRestoredVoodooTarget(voodooOwner, null, true));
+    }
 }

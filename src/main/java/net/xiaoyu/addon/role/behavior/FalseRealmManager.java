@@ -54,6 +54,7 @@ import net.xiaoyu.addon.XiaoyuAddon;
 import net.xiaoyu.addon.network.FalseRealmFxS2C;
 import org.agmas.noellesroles.game.roles.innocence.fool.FoolPlayerComponent;
 import org.agmas.noellesroles.game.roles.innocence.fool.TarotAssemblyManager;
+import org.agmas.noellesroles.game.roles.innocence.voodoo.VoodooPlayerComponent;
 import org.agmas.noellesroles.init.ModEffects;
 
 import java.util.ArrayList;
@@ -122,6 +123,7 @@ public final class FalseRealmManager {
             int poisonTicks,
             boolean poisonFake,
             UUID poisoner,
+            UUID voodooTarget,
             boolean alive,
             GameType gameMode) {
     }
@@ -185,6 +187,27 @@ public final class FalseRealmManager {
 
     static boolean shouldSwitchToSpectator(boolean snapAlive, boolean creative, boolean excluded) {
         return !snapAlive && !creative && !excluded;
+    }
+
+    /**
+     * 捕获开窗瞬间的巫毒/冷笑绑定目标：未挂载组件返回 {@code null}；已挂载时保留当前目标，
+     * 若意外为 {@code null} 则归一化为玩家自身 UUID（未绑定哨兵）。
+     */
+    static UUID captureVoodooTarget(UUID ownerId, boolean hasComponent, UUID currentTarget) {
+        if (!hasComponent || ownerId == null) {
+            return null;
+        }
+        return currentTarget != null ? currentTarget : ownerId;
+    }
+
+    /**
+     * 计算回溯还原应写回 {@code VoodooPlayerComponent} 的目标：仅在快照捕获了巫毒状态且玩家当前仍持有组件时回写。
+     */
+    static UUID resolveRestoredVoodooTarget(UUID ownerId, UUID snappedTarget, boolean hasComponentNow) {
+        if (!hasComponentNow || snappedTarget == null || ownerId == null) {
+            return null;
+        }
+        return snappedTarget;
     }
 
     private static boolean isExcludedPlayer(ServerPlayer player) {
@@ -430,6 +453,8 @@ public final class FalseRealmManager {
         SREWeakArmorPlayerComponent weakArmor = SREWeakArmorPlayerComponent.KEY.maybeGet(player).orElse(null);
         SREPlayerPsychoComponent psycho = SREPlayerPsychoComponent.KEY.maybeGet(player).orElse(null);
         SREPlayerPoisonComponent poison = SREPlayerPoisonComponent.KEY.maybeGet(player).orElse(null);
+        VoodooPlayerComponent voodoo = VoodooPlayerComponent.KEY.getNullable(player);
+        UUID voodooTarget = captureVoodooTarget(player.getUUID(), voodoo != null, voodoo == null ? null : voodoo.target);
         return new Snapshot(
                 player.position(),
                 player.getRotationVector(),
@@ -451,6 +476,7 @@ public final class FalseRealmManager {
                 poison == null ? 0 : poison.getPoisonTicks(),
                 poison != null && poison.fakePoison,
                 poison == null ? null : poison.poisoner,
+                voodooTarget,
                 PlayerParticipation.isActive(player),
                 player.gameMode.getGameModeForPlayer());
     }
@@ -1094,6 +1120,11 @@ public final class FalseRealmManager {
             poison.fakePoison = snap.poisonFake();
             poison.poisoner = snap.poisoner();
             poison.sync();
+        }
+        VoodooPlayerComponent voodoo = VoodooPlayerComponent.KEY.getNullable(player);
+        UUID restoredVoodooTarget = resolveRestoredVoodooTarget(player.getUUID(), snap.voodooTarget(), voodoo != null);
+        if (voodoo != null && restoredVoodooTarget != null) {
+            voodoo.setTarget(restoredVoodooTarget);
         }
 
         if (snap.alive()) {

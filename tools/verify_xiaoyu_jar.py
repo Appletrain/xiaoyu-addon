@@ -200,17 +200,18 @@ def main() -> int:
             "net.xiaoyu.addon.admin.DispatchTerminalAdmin",
             "net.xiaoyu.addon.network.DispatchApplyC2S",
             "net.xiaoyu.addon.network.DispatchSnapshotS2C",
-            "net.xiaoyu.addon.role.FalseRealmManager",
-            "net.xiaoyu.addon.role.JiuhuMechanics",
-            "net.xiaoyu.addon.role.AddonRoundCleanup",
-            "net.xiaoyu.addon.role.HabitrainRoleProvider",
-            "net.xiaoyu.addon.role.TaiyuanMechanics",
-            "net.xiaoyu.addon.role.YouhunMechanics",
+            "net.xiaoyu.addon.role.behavior.FalseRealmManager",
+            "net.xiaoyu.addon.role.behavior.JiuhuMechanics",
+            "net.xiaoyu.addon.role.behavior.AddonRoundCleanup",
+            "net.xiaoyu.addon.role.catalog.HabitrainRoleProvider",
+            "net.xiaoyu.addon.role.behavior.TaiyuanMechanics",
+            "net.xiaoyu.addon.role.behavior.YouhunMechanics",
             "net.xiaoyu.addon.XiaoyuGameRules",
         ]
         res = subprocess.run([javap, "-cp", dev_path] + required_classes,
-                             capture_output=True, text=True, check=False)
-        v.check("bytecode: core classes resolve via javap", res.returncode == 0, res.stderr.strip())
+                             capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        stderr = res.stderr.strip()
+        v.check("bytecode: core classes resolve via javap", res.returncode == 0 and not stderr, stderr)
     else:
         v.skip("bytecode: javap verification", "javap binary or dev jar missing")
 
