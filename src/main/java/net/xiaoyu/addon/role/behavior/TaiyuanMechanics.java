@@ -1052,8 +1052,10 @@ public final class TaiyuanMechanics {
         } else {
             XiaoyuAddon.LOGGER.warn("[太渊上卿] 夺舍成功但拿不到宿主名字，未改名");
         }
-        // 一把刀 + 金币清零 + 商店回默认
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(TMMItems.KNIFE));
+        // 一把刀 + 金币清零 + 商店回默认（SRE 5.x 已在 RoleInitialItems 自动发 1 把刀，仅无刀时兜底补发避免双刀）
+        if (!io.wifi.starrailexpress.util.SREItemUtils.hasItem(player, TMMItems.KNIFE)) {
+            player.getInventory().add(new net.minecraft.world.item.ItemStack(TMMItems.KNIFE));
+        }
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
         shop.balance = 0;
         shop.sync();

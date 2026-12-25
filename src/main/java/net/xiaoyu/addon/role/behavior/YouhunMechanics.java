@@ -546,7 +546,10 @@ public final class YouhunMechanics {
         if (hostName != null) {
             DisguiseNames.apply(player, hostName);
         }
-        player.getInventory().add(new net.minecraft.world.item.ItemStack(TMMItems.KNIFE));
+        // SRE 5.x 已通过 RoleInitialItems 为普通杀手自动发放 1 把刀；此处仅在无刀时兜底补发，避免双刀
+        if (!io.wifi.starrailexpress.util.SREItemUtils.hasItem(player, TMMItems.KNIFE)) {
+            player.getInventory().add(new net.minecraft.world.item.ItemStack(TMMItems.KNIFE));
+        }
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
         shop.balance = 0;
         shop.sync();
