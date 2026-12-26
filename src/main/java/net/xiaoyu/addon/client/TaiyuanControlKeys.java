@@ -66,7 +66,15 @@ public final class TaiyuanControlKeys {
             return;
         }
         boolean isTaiyuan = TaiyuanClientSupport.isLocalPlayerTaiyuan();
-        TaiyuanRoleData data = isTaiyuan ? TaiyuanClientSupport.localData() : null;
+        if (!isTaiyuan) {
+            // 非太渊角色仅排空独立退出键积压点击，绝不触碰共享的技能键（G）与背包键（E），
+            // 否则会跨模组吞掉其他旁观可施法角色（如死亡愚者）的按键。
+            while (exitRealmKey != null && exitRealmKey.consumeClick()) {
+                // drain
+            }
+            return;
+        }
+        TaiyuanRoleData data = TaiyuanClientSupport.localData();
         boolean possessing = data != null && data.getState() == TaiyuanRoleData.State.POSSESSING;
         boolean inRealm = data != null && data.getState() == TaiyuanRoleData.State.REALM;
 
@@ -90,11 +98,11 @@ public final class TaiyuanControlKeys {
             }
         }
 
-        // 什么时候抢 G：
+        // 什么时候抢 G（仅限太渊本人）：
         //   · 附身中 / 里世界中 —— 这两个状态必须由我们接管（官方技能链对旁观者与 SKILL_BANED 都直接 return）；
         //   · 本地玩家已经是旁观者 —— 附身刚生效、状态同步还没到时的兜底。
         //     附身必然是旁观者，而 NORMAL 的太渊不是，所以这条兜底不会偷走「标记」用的 G。
-        boolean mayOwnAbilityKey = possessing || inRealm || player.isSpectator();
+        boolean mayOwnAbilityKey = shouldOwnAbilityKey(isTaiyuan, possessing, inRealm, player.isSpectator());
         boolean abilityPressed = false;
         if (mayOwnAbilityKey
                 && client.screen == null
@@ -122,6 +130,11 @@ public final class TaiyuanControlKeys {
                         abilityPressed, exitKeyPressed);
             }
         }
+    }
+
+    /** 仅太渊本人在附身、里世界或旁观兜底态时才允许接管共享技能键（G）。 */
+    static boolean shouldOwnAbilityKey(boolean isTaiyuan, boolean possessing, boolean inRealm, boolean isSpectator) {
+        return isTaiyuan && (possessing || inRealm || isSpectator);
     }
 
     /**
