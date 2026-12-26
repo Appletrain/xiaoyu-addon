@@ -1,5 +1,6 @@
 package net.xiaoyu.addon.role.behavior;
 
+import io.wifi.starrailexpress.contract.combat.PlayerEliminationEvents;
 import io.wifi.starrailexpress.contract.match.MatchCheckpointApi;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import com.habitrain.core.api.EffectOwnershipApi;
@@ -261,6 +262,22 @@ public final class FalseRealmManager {
             return;
         }
         registered = true;
+        // 死亡回调可能早于倒带触发，观测窗和倒带都按快照中的存活状态判断。
+        PlayerEliminationEvents.CAN_REVIVE_IN_ROLE.register(player -> {
+            if (!(player instanceof ServerPlayer target) || isExcludedPlayer(target)) return false;
+            UUID id = target.getUUID();
+            if (rewind != null) {
+                Snapshot snapshot = rewind.cast.snapshots().get(id);
+                return snapshot != null && snapshot.alive() && !rewind.tarotExcluded.contains(id);
+            }
+            for (Cast cast : ACTIVE.values()) {
+                Snapshot snapshot = cast.snapshots().get(id);
+                if (snapshot != null && snapshot.alive() && isWindowValid(cast)
+                        && cast.level().getGameTime() < cast.endTick()
+                        && !tarotMeetingMembers(cast.level()).contains(id)) return true;
+            }
+            return false;
+        });
         OnPlayerDeath.EVENT.register((victim, deathReason) -> {
             if (rewind != null) {
                 XiaoyuAddon.LOGGER.info("[假世真界] 倒带中又有死亡（不追加触发）: {} reason={}",
